@@ -5,5 +5,4 @@ data/app.db-wal
 data/admin-credentials.txt
 uploads/*
 !uploads/.gitkeep
-test-results.txt
 docs/screenshots/*.png
