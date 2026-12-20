@@ -3,11 +3,13 @@
 // Loads the curated content from data/seed/ into the database.
 //
 // Used in three places:
-//   - scripts/seed-social.mjs  (manual run: adds previews and checks every link)
+//   - scripts/seed-content.mjs (manual run: adds previews and checks every link)
 //   - server first boot        (automatic, so a fresh Postgres database is never empty)
-//   - any future dataset        (the loader only needs the same entry shape)
+//   - any future dataset       (the loader only needs the same entry shape)
 //
 // It is idempotent: an entry whose URL or title is already in the library is skipped.
+// Each dataset belongs to one section; a section that already has resources is left
+// alone on boot, so a half-filled library is never overwritten.
 
 const path = require('node:path');
 const db = require('./db');
@@ -15,12 +17,25 @@ const { slugify } = require('./seed');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
 
-function dataset() {
+// One entry per section that has curated content. Add a line here when a new
+// section gets its own dataset.
+const DATASETS = [
+  { section: 'social-media', file: 'social-media.js' },
+  { section: 'commercial', file: 'commercial.js' }
+];
+
+function dataset(sectionSlug = 'social-media') {
+  const match = DATASETS.find((d) => d.section === sectionSlug);
+  if (!match) return [];
   try {
-    return require(path.join(__dirname, '..', 'data', 'seed', 'social-media.js')).ENTRIES || [];
+    return require(path.join(__dirname, '..', 'data', 'seed', match.file)).ENTRIES || [];
   } catch {
     return [];
   }
+}
+
+function sectionsWithContent() {
+  return DATASETS.map((d) => d.section);
 }
 
 async function ensureSoftware(names) {
@@ -65,13 +80,16 @@ async function ogImage(url) {
  * @param {(line:string)=>void} opts.log
  */
 async function loadSeedContent(opts = {}) {
-  const { checkLinks = false, previewImages = false, log = () => {} } = opts;
-  const entries = dataset();
-  const report = { created: 0, skipped: 0, errors: [], links: { ok: 0, blocked: 0, broken: 0 }, previews: 0 };
+  const { checkLinks = false, previewImages = false, log = () => {}, section: sectionSlug = 'social-media' } = opts;
+  const entries = dataset(sectionSlug);
+  const report = { section: sectionSlug, created: 0, skipped: 0, errors: [], links: { ok: 0, blocked: 0, broken: 0 }, previews: 0 };
   if (!entries.length) return report;
 
-  const section = await db.sectionBySlug('social-media');
-  if (!section) return report;
+  const section = await db.sectionBySlug(sectionSlug);
+  if (!section) {
+    report.errors.push(`section "${sectionSlug}" not found`);
+    return report;
+  }
 
   // Section categories win over a library category with the same name.
   const catByName = new Map();
@@ -149,12 +167,31 @@ async function loadSeedContent(opts = {}) {
   return report;
 }
 
-// Called on boot: only fills an empty library, never touches one with content.
+// Called on boot: fills any section that has no resources yet, and never touches a
+// section that already has content.
 async function seedIfEmpty(log = () => {}) {
-  const count = (await db.get('SELECT COUNT(*) AS c FROM resources')).c;
-  if (Number(count) > 0) return null;
-  log('[content] empty library - loading the curated seed content');
-  return loadSeedContent({ checkLinks: false, previewImages: false, log });
+  const results = [];
+  for (const sectionSlug of sectionsWithContent()) {
+    const section = await db.sectionBySlug(sectionSlug);
+    if (!section) continue;
+    const count = (await db.get(
+      'SELECT COUNT(*) AS c FROM resources WHERE section_id = ? AND status = ?',
+      section.id, 'published'
+    )).c;
+    if (Number(count) > 0) continue;
+    log(`[content] ${sectionSlug} is empty - loading its curated content`);
+    results.push(await loadSeedContent({ section: sectionSlug, checkLinks: false, previewImages: false, log }));
+  }
+  if (!results.length) return null;
+  const total = results.reduce(
+    (acc, r) => ({
+      created: acc.created + r.created,
+      skipped: acc.skipped + r.skipped,
+      errors: acc.errors.concat(r.errors)
+    }),
+    { created: 0, skipped: 0, errors: [] }
+  );
+  return total;
 }
 
-module.exports = { loadSeedContent, seedIfEmpty, dataset, ogImage };
+module.exports = { loadSeedContent, seedIfEmpty, dataset, sectionsWithContent, ogImage };

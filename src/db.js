@@ -8,7 +8,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { seedTaxonomy } = require('./seed');
+const { seedTaxonomy, TAXONOMY_VERSION } = require('./seed');
 const { migrate } = require('./migrate');
 
 const ROOT = path.join(__dirname, '..');
@@ -96,11 +96,15 @@ async function init(databaseUrl = process.env.DATABASE_URL) {
     // runs when this database is new or its schema is older than this build. Bump
     // SCHEMA_VERSION whenever db/schema.*.sql changes.
     let upToDate = false;
+    let taxonomyUpToDate = false;
     try {
-      const row = await get("SELECT value FROM settings WHERE key = ?", 'schema_version');
-      upToDate = Boolean(row) && row.value === SCHEMA_VERSION;
+      const rows = await all("SELECT key, value FROM settings WHERE key IN ('schema_version','taxonomy_version')");
+      const byKey = new Map(rows.map((r) => [r.key, r.value]));
+      upToDate = byKey.get('schema_version') === SCHEMA_VERSION;
+      taxonomyUpToDate = byKey.get('taxonomy_version') === TAXONOMY_VERSION;
     } catch {
       upToDate = false;
+      taxonomyUpToDate = false;
     }
     if (!upToDate) {
       if (postgres) await pool.query(schema);
@@ -113,7 +117,13 @@ async function init(databaseUrl = process.env.DATABASE_URL) {
     // Columns added after the first release are applied to older databases here.
     const added = await migrate({ all, exec }, postgres);
     if (added.length) console.log('[db] added columns:', added.join(', '));
-    await seedTaxonomy({ all, get, run, exec, insert });
+    await seedTaxonomy({ all, get, run, exec, insert }, { topUp: !taxonomyUpToDate });
+    if (!taxonomyUpToDate) {
+      await run(
+        'INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+        'taxonomy_version', TAXONOMY_VERSION
+      );
+    }
   });
   return backend;
 }

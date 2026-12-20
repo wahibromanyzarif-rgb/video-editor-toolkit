@@ -115,7 +115,9 @@ async function main() {
   check('home shows an intentional empty state', has(home.text, 'built and waiting for its first resources'));
   check('home has the search form', has(home.text, 'hero-search'));
   check('home links the stylesheet path that is actually served', has(home.text, 'href="/public/css/app.css"'));
-  check('home counts all 96 categories (78 specialty + 18 library)', has(home.text, '>96<'));
+  const { SECTIONS: TAX_SECTIONS, LIBRARY: TAX_LIBRARY } = require('../src/seed.js');
+  const expectedCategories = TAX_SECTIONS.reduce((n, s) => n + s.categories.length, 0) + TAX_LIBRARY.length;
+  check(`home counts all ${expectedCategories} categories`, has(home.text, `>${expectedCategories}<`));
 
   const sectionSlugs = ['social-media', 'commercial', 'youtube', 'cinematic', 'ai'];
   for (const slug of sectionSlugs) {

@@ -56,7 +56,12 @@ const SECTIONS = [
       'Smoke & Particles Effects',
       'Background Music Resources',
       'Professional Voice Over Resources',
-      'Marketing Video Assets'
+      'Marketing Video Assets',
+      '3D Elements',
+      'Camera Effects',
+      'Professional Titles',
+      'After Effects Templates',
+      'Premiere Pro Presets'
     ]
   },
   {
@@ -190,7 +195,10 @@ function slugify(str) {
     .replace(/-{2,}/g, '-');
 }
 
-async function seedTaxonomy(db) {
+// Bump when a category is added to a section, so existing databases get it on boot.
+const TAXONOMY_VERSION = '2';
+
+async function seedTaxonomy(db, opts = {}) {
   const now = new Date().toISOString();
   const sectionCount = (await db.get('SELECT COUNT(*) AS c FROM sections')).c;
   if (Number(sectionCount) === 0) {
@@ -214,6 +222,27 @@ async function seedTaxonomy(db) {
         slugify(LIBRARY[i]), LIBRARY[i], null, 'library', i
       );
     }
+  }
+
+  // Categories added to a section after a database was first created. Only runs when
+  // the taxonomy version moves, so a cold start does not pay for five extra queries.
+  if (opts.topUp !== false) {
+  const knownSections = await db.all('SELECT id, slug FROM sections');
+  const sectionIds = new Map(knownSections.map((row) => [row.slug, row.id]));
+  for (const section of SECTIONS) {
+    const sectionId = sectionIds.get(section.slug);
+    if (!sectionId) continue;
+    const existing = await db.all('SELECT name FROM categories WHERE section_id = ?', sectionId);
+    const have = new Set(existing.map((row) => String(row.name).toLowerCase()));
+    for (let ci = 0; ci < section.categories.length; ci++) {
+      const name = section.categories[ci];
+      if (have.has(name.toLowerCase())) continue;
+      await db.run(
+        'INSERT INTO categories (slug, name, section_id, kind, sort) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING',
+        slugify(name), name, sectionId, 'section', ci
+      );
+    }
+  }
   }
 
   const swCount = (await db.get('SELECT COUNT(*) AS c FROM software')).c;
@@ -243,4 +272,4 @@ async function seedTaxonomy(db) {
   }
 }
 
-module.exports = { SECTIONS, LIBRARY, SOFTWARE, slugify, seedTaxonomy };
+module.exports = { SECTIONS, LIBRARY, SOFTWARE, slugify, seedTaxonomy, TAXONOMY_VERSION };

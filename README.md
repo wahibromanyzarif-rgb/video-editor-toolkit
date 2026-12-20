@@ -115,6 +115,16 @@ The dataset lives in `data/seed/social-media.js` so every entry can be reviewed,
 
 ---
 
+## Phase 3 content — Commercial & Brand Advertising Editor (56 resources)
+
+The second section is filled from `data/seed/commercial.js`: 56 resources across all 20
+categories the brief lists, every URL fetched before it was added, every licence read on
+the provider's own page. 55 are free or freemium, 1 is a paid agency; nothing is uploaded
+to this server (0 files), and all 56 links answered 200 at the time of the pass.
+
+The library now loads per section: a section with no resources gets its dataset on boot,
+a section that already has content is left alone (`src/content.js`).
+
 ## Payments
 
 Premium resources and a subscription can be sold through EasyKash. With no
