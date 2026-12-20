@@ -21,7 +21,8 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 // section gets its own dataset.
 const DATASETS = [
   { section: 'social-media', file: 'social-media.js' },
-  { section: 'commercial', file: 'commercial.js' }
+  { section: 'commercial', file: 'commercial.js' },
+  { section: 'youtube', file: 'youtube.js' }
 ];
 
 function dataset(sectionSlug = 'social-media') {

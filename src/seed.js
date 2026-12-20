@@ -87,7 +87,12 @@ const SECTIONS = [
       'Green Screen Effects',
       'Zoom & Camera Effects',
       'Reaction Video Assets',
-      'Background Footage'
+      'Background Footage',
+      'YouTube End Screens',
+      'Channel Branding Kits',
+      'Logo Animations',
+      'Premiere Pro Templates',
+      'After Effects Templates'
     ]
   },
   {
@@ -196,7 +201,7 @@ function slugify(str) {
 }
 
 // Bump when a category is added to a section, so existing databases get it on boot.
-const TAXONOMY_VERSION = '2';
+const TAXONOMY_VERSION = '3';
 
 async function seedTaxonomy(db, opts = {}) {
   const now = new Date().toISOString();
