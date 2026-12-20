@@ -1,11 +1,15 @@
 # Deploying VIDEO EDITOR ULTIMATE TOOLKIT
 
+Live today: <https://editvault-toolkit.vercel.app> — Vercel, project `editvault`, branch `main`,
+Postgres on Neon (Frankfurt).
+
 Two free ways to put this online, both against **Neon Postgres** (free):
 
 - **Option A — Render** free web service (a normal long-running Node server). Render asks
   some accounts for a card before it will create even a free service; if his card is
   refused, use Option B.
-- **Option B — Vercel** (serverless, no card). The same app runs as one function.
+- **Option B — Vercel** (serverless, no card). The same app runs as one function. This is what
+  the live site uses.
 
 Total cost: $0. Time: about 15 minutes either way.
 

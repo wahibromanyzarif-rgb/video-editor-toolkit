@@ -1,4 +1,7 @@
-# VIDEO EDITOR ULTIMATE TOOLKIT — Phase 1
+# EditVault — VIDEO EDITOR ULTIMATE TOOLKIT
+
+Live: <https://editvault-toolkit.vercel.app> (Vercel, Postgres on Neon). The site name in
+Settings drives the header wordmark, so renaming it renames the site.
 
 A working resource library for video editors, built by specialty. This is the
 Phase 1 deliverable: the platform, the database and the admin dashboard. It ships
