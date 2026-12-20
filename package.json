@@ -1,0 +1,23 @@
+{
+  "name": "video-editor-ultimate-toolkit",
+  "version": "1.0.0",
+  "private": true,
+  "description": "VIDEO EDITOR ULTIMATE TOOLKIT - a resource library for video editors, built by specialty.",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "node --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning scripts/test.mjs",
+    "test:pg": "node --disable-warning=ExperimentalWarning scripts/test-pg.mjs",
+    "test:ui": "node --disable-warning=ExperimentalWarning scripts/ui-test.mjs",
+    "shots": "node --disable-warning=ExperimentalWarning scripts/shots.mjs",
+    "seed": "node --disable-warning=ExperimentalWarning scripts/seed-social.mjs",
+    "verify": "node --disable-warning=ExperimentalWarning scripts/verify-pages.mjs"
+  },
+  "optionalDependencies": {
+    "pg": "8.23.1"
+  }
+}
