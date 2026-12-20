@@ -9,7 +9,9 @@ const db = require('./db');
 const content = require('./content');
 const auth = require('./auth');
 const pages = require('./pages');
-const { handleApi } = require('./api');
+const api = require('./api');
+const { handleApi } = api;
+const payments = require('./payments');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.PORT || 3000);
@@ -132,8 +134,87 @@ async function router(req, res) {
     const id = Number(pathname.split('/')[2]);
     const file = await db.get('SELECT * FROM resource_files WHERE id = ?', id);
     if (!file) return send(res, 404, 'Link not found');
+    const resource = await db.resourceById(file.resource_id);
+    // A resource sold on this site keeps its download behind a paid order.
+    if (resource && Number(resource.premium)) {
+      const access = await payments.accessFromRequest(req);
+      if (!(await payments.canAccess(access, resource.id))) {
+        return redirect(res, `/resource/${resource.slug}?notice=locked`);
+      }
+    }
     await db.run('UPDATE resources SET download_count = download_count + 1 WHERE id = ?', file.resource_id);
     return redirect(res, file.url);
+  }
+
+  // ---------------------------------------------------------------- payments
+  if (pathname === '/checkout/start' && method === 'POST') {
+    const form = await parseFormBody(req);
+    const { status, payload } = await api.checkoutResponse(form, api.siteOrigin(url));
+    if (payload.ok && payload.redirectUrl) return redirect(res, payload.redirectUrl);
+    return send(res, status, await pages.checkoutErrorPage(payload.error || 'The payment could not be started.', form.slug || ''));
+  }
+
+  // EasyKash sends the buyer back here with status, providerRefNum and customerReference.
+  // The redirect is only a hint: the order is confirmed with the inquiry API before
+  // access is granted.
+  if (pathname === '/checkout/return') {
+    const reference = String(params.customerReference || '');
+    const order = reference ? await payments.orderByReference(reference) : null;
+    const backTo = async (notice) => {
+      if (!order) return redirect(res, `/access?notice=${notice}`);
+      if (order.kind === 'resource' && order.resource_id) {
+        const r = await db.get('SELECT slug FROM resources WHERE id = ?', order.resource_id);
+        if (r) return redirect(res, `/resource/${r.slug}?notice=${notice}`);
+      }
+      return redirect(res, `/access?notice=${notice}`);
+    };
+    if (!order) return redirect(res, '/access?notice=unknown');
+
+    const state = String(params.status || '').toLowerCase();
+    if (state === 'failed') {
+      await db.run("UPDATE orders SET status = 'failed' WHERE id = ? AND status = 'pending'", order.id);
+      return backTo('failed');
+    }
+    if (!payments.isConfigured()) return backTo('pending');
+    try {
+      const info = await payments.inquire(order.reference);
+      if (info.status === 'PAID' || info.status === 'DELIVERED') {
+        await payments.markPaid(order, {
+          easykashRef: info.easykashRef,
+          paymentMethod: info.paymentMethod,
+          voucher: info.voucher,
+          payload: info
+        });
+        const fresh = await payments.orderByReference(order.reference);
+        res.setHeader('set-cookie', payments.accessCookie(await payments.issueAccess(fresh.buyer_email)));
+        return backTo('paid');
+      }
+      if (info.status === 'CANCELED' || info.status === 'EXPIRED') {
+        await db.run("UPDATE orders SET status = 'canceled' WHERE id = ? AND status = 'pending'", order.id);
+        return backTo('failed');
+      }
+    } catch (err) {
+      console.error('[payments] inquiry failed:', err.message);
+    }
+    return backTo('pending');
+  }
+
+  if (pathname === '/access' && method === 'GET') {
+    const access = await payments.accessFromRequest(req);
+    return send(res, 200, await pages.accessPage(await payments.accessSummary(access), params.notice || '', payments.status()));
+  }
+  if (pathname === '/access/restore' && method === 'POST') {
+    const form = await parseFormBody(req);
+    const email = String(form.email || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return redirect(res, '/access?notice=bad-email');
+    const order = await payments.findPaidOrderByEmail(email);
+    if (!order) return redirect(res, '/access?notice=no-order');
+    res.writeHead(302, { location: '/access?notice=restored', 'set-cookie': payments.accessCookie(await payments.issueAccess(email)) });
+    return res.end();
+  }
+  if (pathname === '/access/logout') {
+    res.writeHead(302, { location: '/access?notice=signed-out', 'set-cookie': payments.clearAccessCookie() });
+    return res.end();
   }
 
   if (pathname.startsWith('/api/')) return handleApi(req, res, url);
@@ -222,7 +303,8 @@ async function router(req, res) {
 
   const resMatch = /^\/resource\/([^/]+)$/.exec(pathname);
   if (resMatch) {
-    const html = await pages.resourcePage(resMatch[1]);
+    const access = await payments.accessFromRequest(req);
+    const html = await pages.resourcePage(resMatch[1], { access, notice: params.notice || '' });
     return html ? send(res, 200, html) : send(res, 404, await pages.notFound());
   }
 

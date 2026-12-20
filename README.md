@@ -115,6 +115,13 @@ The dataset lives in `data/seed/social-media.js` so every entry can be reviewed,
 
 ---
 
+## Payments
+
+Premium resources and a subscription can be sold through EasyKash. With no
+`EASYKASH_API_KEY` / `EASYKASH_HMAC_SECRET` the site works exactly as before and shows
+"payments are not switched on". What the EasyKash API documents, what is built, and what
+is deliberately left as a TODO is in [PAYMENTS.md](PAYMENTS.md).
+
 ## Pages
 
 1. `/` Home

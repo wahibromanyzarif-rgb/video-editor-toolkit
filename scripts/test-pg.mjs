@@ -63,6 +63,8 @@ try {
   if (http !== 0) code = http;
   const ui = await run('scripts/ui-test.mjs', { DATABASE_URL: url });
   if (ui !== 0) code = ui;
+  const pay = await run('scripts/test-payments.mjs', { DATABASE_URL: url });
+  if (pay !== 0) code = pay;
 } finally {
   await pg.stop();
   try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch { /* ignore */ }

@@ -672,3 +672,10 @@ body.admin .footer { display: none; }
   .card-foot { flex-wrap: wrap; }
   .table .col-hide { display: none; }
 }
+
+/* ---------------------------------------------------------------- payments */
+.buy-panel { margin-top: 14px; }
+.buy-price { font-size: 24px; font-weight: 700; color: #fff; margin: 6px 0 10px; }
+.buy-form { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+.buy-form .field { margin: 0; }
+.buy-form .btn { align-self: flex-start; }

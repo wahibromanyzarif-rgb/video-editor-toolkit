@@ -2,6 +2,7 @@
 
 const db = require('./db');
 const { uploadsEnabled } = require('./api');
+const payments = require('./payments');
 const R = require('./render');
 
 const { esc, icon, layout, resourceCard, emptyState, filterBar, pagination, crumbs, priceBadge, formatDate } = R;
@@ -404,7 +405,7 @@ async function searchPage(params = {}) {
 
 // ---------------------------------------------------------------- resource detail
 
-async function resourcePage(slug) {
+async function resourcePage(slug, opts = {}) {
   const r = await db.resourceBySlug(slug);
   if (!r || r.status !== 'published') return null;
   const files = await db.filesFor(r.id);
@@ -412,7 +413,50 @@ async function resourcePage(slug) {
   const related = relatedList.items.filter((x) => x.id !== r.id).slice(0, 3);
 
   const primary = files[0];
-  const downloadHref = primary ? primary.url : r.download_url || r.official_url || '';
+  const premium = Number(r.premium) === 1;
+  const priceLabel = premium ? `${esc(r.premium_price || '')} ${esc(r.premium_currency || 'EGP')}` : '';
+  const owned = premium ? await payments.canAccess(opts.access, r.id) : true;
+  const payStatus = payments.status();
+  // On a premium resource the real link is never printed in the HTML: downloads go
+  // through /go/<id>, which checks the paid entitlement first.
+  const downloadHref = premium
+    ? primary && owned
+      ? `/go/${primary.id}`
+      : ''
+    : primary
+      ? primary.url
+      : r.download_url || r.official_url || '';
+
+  const notices = {
+    locked: 'This is a paid resource. Buy it below to unlock the download.',
+    paid: 'Payment received. The download is unlocked on this browser, and you can restore it any time with your email on the Access page.',
+    pending: 'We have not had the confirmation from EasyKash yet. If you have paid, refresh in a minute — the order updates itself.',
+    failed: 'That payment did not complete. Nothing was charged for an unfinished payment; you can try again below.'
+  };
+  const notice = opts.notice && notices[opts.notice] ? `<div class="notice ${opts.notice === 'paid' ? 'ok' : 'err'}">${icon(opts.notice === 'paid' ? 'check' : 'info')} ${notices[opts.notice]}</div>` : '';
+
+  const buyPanel = premium
+    ? `<section class="panel buy-panel" id="buy">
+         <h3>${icon('card')} Buy this resource</h3>
+         <p class="buy-price">${priceLabel}</p>
+         ${
+           owned
+             ? `<p class="small muted">You own this. The download button is unlocked.</p>`
+             : payStatus.configured
+               ? `<form method="post" action="/checkout/start" class="buy-form">
+                    <input type="hidden" name="kind" value="resource">
+                    <input type="hidden" name="slug" value="${esc(r.slug)}">
+                    <label class="field"><span>Your name</span><input name="name" required maxlength="120"></label>
+                    <label class="field"><span>Email</span><input name="email" type="email" required maxlength="160" placeholder="you@example.com"></label>
+                    <label class="field"><span>Mobile</span><input name="mobile" required maxlength="20" placeholder="01xxxxxxxxx"></label>
+                    <button class="btn btn-primary" type="submit">${icon('card')} Pay ${priceLabel} with EasyKash</button>
+                    <p class="small muted">You are taken to EasyKash to pay by card, wallet, Fawry or instalments. The download unlocks as soon as the payment is confirmed.</p>
+                  </form>`
+               : `<p class="small muted">Payments are not switched on yet. The EasyKash keys have not been added to this deployment, so this resource cannot be bought here yet.</p>`
+         }
+         <p class="small muted">Already bought it? <a href="/access">Restore access with your email</a>.</p>
+       </section>`
+    : '';
 
   const metaRow = (label, value) => (value ? `<div class="meta-row"><dt>${esc(label)}</dt><dd>${value}</dd></div>` : '');
 
@@ -426,6 +470,7 @@ async function resourcePage(slug) {
     ])}
     <article class="detail">
       <div class="detail-main">
+        ${notice}
         <div class="detail-hero">
           <div class="detail-preview">
             <span class="detail-glyph">${icon('play')}</span>${r.preview_image_url ? `<img class="detail-img" src="${esc(r.preview_image_url)}" alt="${esc(r.title)} preview" onerror="this.remove()">` : ''}
@@ -436,6 +481,7 @@ async function resourcePage(slug) {
             <p class="page-sub">${esc(r.summary || '')}</p>
             <div class="detail-actions">
               ${downloadHref ? `<a class="btn btn-primary" href="${esc(downloadHref)}" target="_blank" rel="noopener" data-download="${r.id}">${icon('download')} ${primary ? 'Download' : 'Get it'}</a>` : ''}
+              ${premium && !owned ? `<a class="btn btn-primary" href="#buy">${icon('card')} Buy ${priceLabel}</a>` : ''}
               ${r.official_url ? `<a class="btn btn-ghost" href="${esc(r.official_url)}" target="_blank" rel="noopener">${icon('external')} Official site</a>` : ''}
             </div>
           </div>
@@ -444,10 +490,11 @@ async function resourcePage(slug) {
         ${r.description ? `<section class="prose"><h2>About this resource</h2><p>${esc(r.description).replace(/\n/g, '</p><p>')}</p></section>` : ''}
 
         ${
-          files.length
+          files.filter(() => !premium || owned).length
             ? `<section class="prose"><h2>Download links</h2><div class="file-list">${files
+                .filter(() => !premium || owned)
                 .map(
-                  (f) => `<a class="file-row" href="${esc(f.url)}" target="_blank" rel="noopener">
+                  (f) => `<a class="file-row" href="${esc(premium ? `/go/${f.id}` : f.url)}" target="_blank" rel="noopener">
                     <span class="file-ic">${icon(f.provider === 'upload' ? 'file' : 'link')}</span>
                     <span class="file-label">${esc(f.label || 'Download')}</span>
                     <span class="file-meta">${esc(f.provider)}${f.format ? ' · ' + esc(f.format) : ''}${f.size ? ' · ' + esc(f.size) : ''}</span>
@@ -478,6 +525,7 @@ async function resourcePage(slug) {
           <h3>${icon('shield')} Rights first</h3>
           <p class="small muted">This library links to the creator's own page. Paid packs are never re-uploaded here — buying them from the source is what keeps them being made.</p>
         </div>
+        ${buyPanel}
       </aside>
     </article>
 
@@ -549,6 +597,103 @@ async function aboutPage(notice = '') {
   return await layout({ title: 'About & Contact', description: `About ${siteName} and how to get in touch.`, active: 'about', body });
 }
 
+// ---------------------------------------------------------------- access
+
+const ACCESS_NOTICES = {
+  paid: 'Payment confirmed. Your access is active on this browser.',
+  restored: 'Welcome back — your purchases are unlocked on this browser.',
+  'no-order': 'No paid order found for that email. Check the address you paid with.',
+  'bad-email': 'That email address does not look right.',
+  'signed-out': 'Signed out on this browser. Your purchases are safe; restore them with your email.',
+  pending: 'The payment is not confirmed yet. Refresh in a minute — it updates by itself.',
+  failed: 'That payment did not complete. You can try again from the resource page.',
+  unknown: 'We could not match that payment to an order.'
+};
+
+async function accessPage(summary, notice = '', payStatus = payments.status()) {
+  const subPrice = String(await db.setting('subscription_price', '') || '').trim();
+  const subCurrency = String(await db.setting('subscription_currency', '') || payStatus.currency || 'EGP');
+  const subDays = String(await db.setting('subscription_days', '30') || '30');
+  const subOn = String(await db.setting('subscription_enabled', '0')) === '1';
+
+  const noticeHtml = notice && ACCESS_NOTICES[notice]
+    ? `<div class="notice ${['paid', 'restored'].includes(notice) ? 'ok' : 'err'}">${icon(['paid', 'restored'].includes(notice) ? 'check' : 'info')} ${esc(ACCESS_NOTICES[notice])}</div>`
+    : '';
+
+  const body = `
+  <main class="content">
+    ${crumbs([{ label: 'Home', href: '/' }, { label: 'Your access' }])}
+    <section class="page-hero">
+      <div>
+        <p class="eyebrow">Access</p>
+        <h1>Your purchases</h1>
+        <p class="page-sub">Buying a premium resource unlocks its download on this browser. If you switch browser or device, restore access with the email you paid with.</p>
+      </div>
+    </section>
+    ${noticeHtml}
+
+    <section class="block two-col">
+      <div class="panel">
+        <h3>What you own</h3>
+        ${
+          summary
+            ? `<p class="small muted">Signed in as <strong>${esc(summary.email)}</strong> · <a href="/access/logout">sign out</a></p>
+               ${summary.subscription ? `<p>Subscription active until <strong>${esc(formatDate(summary.subscription.expires_at))}</strong>. Every premium resource is unlocked.</p>` : ''}
+               ${
+                 summary.resources.length
+                   ? `<ul class="file-list">${summary.resources
+                       .map(
+                         (r) => `<li class="file-row"><a class="file-label" href="/resource/${esc(r.slug)}">${esc(r.title)}</a>${icon('check', 'file-dl')}</li>`
+                       )
+                       .join('')}</ul>`
+                   : summary.subscription
+                     ? ''
+                     : '<p class="muted">Nothing yet.</p>'
+               }`
+            : `<p class="muted">No purchases are linked to this browser yet.</p>
+               <form method="post" action="/access/restore" class="buy-form">
+                 <label class="field"><span>Email you paid with</span><input name="email" type="email" required placeholder="you@example.com"></label>
+                 <button class="btn btn-primary" type="submit">${icon('check')} Restore access</button>
+               </form>`
+        }
+      </div>
+
+      <div class="panel">
+        <h3>${icon('card')} Subscription</h3>
+        ${
+          subOn && subPrice && payStatus.configured
+            ? `<p class="buy-price">${esc(subPrice)} ${esc(subCurrency)} <span class="muted small">/ ${esc(subDays)} days</span></p>
+               <form method="post" action="/checkout/start" class="buy-form">
+                 <input type="hidden" name="kind" value="subscription">
+                 <label class="field"><span>Your name</span><input name="name" required maxlength="120"></label>
+                 <label class="field"><span>Email</span><input name="email" type="email" required maxlength="160"></label>
+                 <label class="field"><span>Mobile</span><input name="mobile" required maxlength="20"></label>
+                 <button class="btn btn-primary" type="submit">${icon('card')} Subscribe with EasyKash</button>
+               </form>
+               <p class="small muted">One payment covers ${esc(subDays)} days of every premium resource in the library.</p>`
+            : `<p class="small muted">${payStatus.configured ? 'No subscription is on sale right now.' : 'Payments are not switched on yet: the EasyKash keys have not been added to this deployment.'}</p>`
+        }
+      </div>
+    </section>
+  </main>`;
+
+  return await layout({ title: 'Your access', active: '', body });
+}
+
+async function checkoutErrorPage(message, slug = '') {
+  const body = `
+  <main class="content">
+    ${crumbs([{ label: 'Home', href: '/' }, { label: 'Checkout' }])}
+    <section class="page-hero"><div>
+      <p class="eyebrow">Checkout</p>
+      <h1>The payment could not start</h1>
+      <p class="page-sub">${esc(message)}</p>
+    </div></section>
+    <p><a class="btn btn-ghost" href="${slug ? `/resource/${esc(slug)}` : '/'}">${icon('arrow')} Go back</a></p>
+  </main>`;
+  return await layout({ title: 'Checkout', active: '', body });
+}
+
 // ---------------------------------------------------------------- admin
 
 async function adminLogin(error = '') {
@@ -570,6 +715,44 @@ async function adminLogin(error = '') {
 }
 
 async function adminDashboard() {
+  const orders = await payments.listOrders(100);
+  const revenue = await payments.ordersSummary();
+  const money = Object.entries(revenue.paid)
+    .map(([cur, total]) => `${Number(total).toFixed(2)} ${esc(cur)}`)
+    .join(' · ');
+  const ordersHtml = `
+    <div class="stat-grid">
+      <div class="stat-card"><strong>${revenue.counts.paid || 0}</strong><span>Paid orders</span></div>
+      <div class="stat-card"><strong>${revenue.counts.pending || 0}</strong><span>Awaiting payment</span></div>
+      <div class="stat-card warn"><strong>${revenue.counts.failed || 0}</strong><span>Failed</span></div>
+      <div class="stat-card"><strong>${money || '0.00 EGP'}</strong><span>Revenue</span></div>
+    </div>
+    ${
+      orders.length
+        ? `<div class="table-wrap"><table class="table"><thead><tr>
+             <th>Reference</th><th>Buyer</th><th>Item</th><th>Amount</th><th>Status</th><th>Paid</th><th></th>
+           </tr></thead><tbody>${orders
+             .map((o) => {
+               const item = o.kind === 'subscription' ? 'Subscription' : `Resource #${o.resource_id || '?'}`;
+               const badge = `<span class="badge badge-${o.status === 'paid' ? 'feat' : 'fmt'}">${esc(o.status)}</span>`;
+               return `<tr>
+                 <td><code>${esc(o.reference)}</code></td>
+                 <td>${esc(o.buyer_name || '')}<br><span class="muted small">${esc(o.buyer_email || '')}</span></td>
+                 <td>${esc(item)}</td>
+                 <td>${esc(o.amount)} ${esc(o.currency)}</td>
+                 <td>${badge}</td>
+                 <td>${o.paid_at ? esc(formatDate(o.paid_at)) : '<span class="muted">—</span>'}</td>
+                 <td>${
+                   o.status === 'paid'
+                     ? `<button class="btn btn-ghost btn-sm" data-order-status="refunded" data-order-id="${o.id}">Mark refunded</button>`
+                     : `<button class="btn btn-ghost btn-sm" data-order-status="paid" data-order-id="${o.id}">Mark paid</button>`
+                 }</td>
+               </tr>`;
+             })
+             .join('')}</tbody></table></div>`
+        : `<p class="muted">No orders yet. Mark a resource as premium and the buy form appears on its page.</p>`
+    }`;
+
   const body = `
   <main class="content admin-content" id="adminRoot">
     <div class="admin-head">
@@ -590,6 +773,7 @@ async function adminDashboard() {
       <button class="tab" data-tab="categories">${icon('folder')} Categories</button>
       <button class="tab" data-tab="software">${icon('settings')} Software</button>
       <button class="tab" data-tab="links">${icon('link')} Link health</button>
+      <button class="tab" data-tab="orders">${icon('card')} Orders</button>
       <button class="tab" data-tab="messages">${icon('message')} Messages</button>
       <button class="tab" data-tab="data">${icon('import')} Import / Export</button>
       <button class="tab" data-tab="settings">${icon('settings')} Settings</button>
@@ -683,6 +867,16 @@ async function adminDashboard() {
           </div>
 
           <div class="form-row full">
+            <span class="field-label">Sell this on the site</span>
+            <label class="field checkbox"><input type="checkbox" name="premium" value="1"><span>Premium: the download stays locked until it is paid for</span></label>
+            <div class="form-row">
+              <label class="field"><span>Price</span><input name="premium_price" inputmode="decimal" placeholder="150.00"></label>
+              <label class="field"><span>Currency</span><input name="premium_currency" placeholder="EGP" maxlength="3"></label>
+            </div>
+            <p class="muted small">Buyers pay through EasyKash and are let back in automatically. Leave this off for resources that are bought from the creator instead.</p>
+          </div>
+
+          <div class="form-row full">
             <span class="field-label">Extra download links (Google Drive, Dropbox, direct)</span>
             <div class="file-editor" id="fileEditor"></div>
             <button type="button" class="btn btn-ghost btn-sm" id="addFileRow">${icon('plus')} Add link</button>
@@ -743,6 +937,16 @@ async function adminDashboard() {
         </div>
       </section>
 
+      <section class="tab-panel" data-panel="orders" id="panel-orders">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Orders and revenue</h3>
+            <span class="muted small">${payments.isConfigured() ? 'EasyKash is connected' : 'Payments are off: no API key set'}</span>
+          </div>
+          ${ordersHtml}
+        </div>
+      </section>
+
       <section class="tab-panel" data-panel="messages" id="panel-messages">
         <div class="panel">
           <div class="panel-head"><h3>Messages</h3><span class="muted small">From the About &amp; Contact form.</span></div>
@@ -775,6 +979,21 @@ async function adminDashboard() {
             <label class="field"><span>Tagline</span><input name="site_tagline"></label>
             <label class="field"><span>Contact email (optional)</span><input name="contact_email" type="email"></label>
             <button class="btn btn-primary btn-sm" type="submit">${icon('check')} Save settings</button>
+          </form>
+        </div>
+        <div class="panel">
+          <h3>${icon('card')} Payments</h3>
+          <p class="small muted">${payments.isConfigured()
+            ? 'EasyKash is connected. Keys come from the environment (EASYKASH_API_KEY, EASYKASH_HMAC_SECRET), never from this page.'
+            : 'No EasyKash keys are set on this deployment, so nothing can be bought. Add EASYKASH_API_KEY and EASYKASH_HMAC_SECRET in the host settings and redeploy.'}</p>
+          <form class="stack" id="paymentsForm">
+            <label class="field checkbox"><input type="checkbox" name="subscription_enabled" value="1"><span>Sell a subscription to the whole library</span></label>
+            <div class="form-row">
+              <label class="field"><span>Subscription price</span><input name="subscription_price" inputmode="decimal" placeholder="400.00"></label>
+              <label class="field"><span>Currency</span><input name="subscription_currency" maxlength="3" placeholder="EGP"></label>
+              <label class="field"><span>Days</span><input name="subscription_days" inputmode="numeric" placeholder="30"></label>
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit">${icon('check')} Save payment settings</button>
           </form>
         </div>
         <div class="panel">
@@ -817,5 +1036,7 @@ module.exports = {
   aboutPage,
   adminLogin,
   adminDashboard,
+  accessPage,
+  checkoutErrorPage,
   notFound
 };

@@ -90,6 +90,8 @@ serverless function (`api/index.js`), which wraps the same router the local serv
    |---|---|
    | `DATABASE_URL` | the Neon connection string (the **pooled** one, host ends in `-pooler`) |
    | `ADMIN_PASSWORD` | a password you choose, at least 12 characters |
+   | `EASYKASH_API_KEY` | optional: turns on paid resources (see PAYMENTS.md) |
+   | `EASYKASH_HMAC_SECRET` | optional: the HMAC secret from EasyKash Integration Settings |
 
    `ADMIN_PASSWORD` matters more here than on Render: a serverless instance has no disk,
    so there is no file to print a generated password into. Without it the app still

@@ -225,6 +225,10 @@ async function seedTaxonomy(db) {
 
   const defaults = {
     site_name: 'EditVault',
+    subscription_enabled: '0',
+    subscription_price: '',
+    subscription_currency: 'EGP',
+    subscription_days: '30',
     site_tagline: 'Every tool, template and asset a video editor needs, sorted by the work you actually do.',
     contact_email: '',
     seeded_at: now

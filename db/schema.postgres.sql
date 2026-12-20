@@ -63,6 +63,9 @@ CREATE TABLE IF NOT EXISTS resources (
   status            TEXT NOT NULL DEFAULT 'published',
   featured          INTEGER NOT NULL DEFAULT 0,
   download_count    INTEGER NOT NULL DEFAULT 0,
+  premium           INTEGER NOT NULL DEFAULT 0,
+  premium_price     TEXT,
+  premium_currency  TEXT,
   created_at        TIMESTAMPTZ NOT NULL,
   updated_at        TIMESTAMPTZ NOT NULL
 );
@@ -109,3 +112,42 @@ CREATE TABLE IF NOT EXISTS messages (
   status     TEXT NOT NULL DEFAULT 'new',
   created_at TIMESTAMPTZ NOT NULL
 );
+
+-- ---------------------------------------------------------------- payments (EasyKash)
+-- Orders are created before the buyer leaves for EasyKash and marked paid by the
+-- callback, after the HMAC signature is verified. `reference` is the
+-- customerReference we send and get back.
+
+CREATE TABLE IF NOT EXISTS orders (
+  id               SERIAL PRIMARY KEY,
+  reference        TEXT UNIQUE NOT NULL,
+  kind             TEXT NOT NULL DEFAULT 'resource',
+  resource_id      INTEGER REFERENCES resources(id) ON DELETE SET NULL,
+  buyer_name       TEXT,
+  buyer_email      TEXT,
+  buyer_mobile     TEXT,
+  amount           TEXT NOT NULL,
+  currency         TEXT NOT NULL DEFAULT 'EGP',
+  status           TEXT NOT NULL DEFAULT 'pending',
+  provider         TEXT NOT NULL DEFAULT 'easykash',
+  product_code     TEXT,
+  easykash_ref     TEXT,
+  payment_method   TEXT,
+  voucher          TEXT,
+  callback_payload TEXT,
+  created_at       TIMESTAMPTZ NOT NULL,
+  paid_at          TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_orders_email ON orders(buyer_email);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+
+CREATE TABLE IF NOT EXISTS entitlements (
+  id          SERIAL PRIMARY KEY,
+  order_id    INTEGER REFERENCES orders(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL DEFAULT 'resource',
+  resource_id INTEGER REFERENCES resources(id) ON DELETE CASCADE,
+  email       TEXT NOT NULL,
+  expires_at  TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_entitlements_email ON entitlements(email);

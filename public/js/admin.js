@@ -258,6 +258,9 @@
       setField('kind', r.kind);
       setField('price', r.price);
       setField('price_note', r.price_note);
+      setField('premium', Number(r.premium) === 1);
+      setField('premium_price', r.premium_price);
+      setField('premium_currency', r.premium_currency);
       setField('file_format', r.file_format);
       setField('file_size', r.file_size);
       setField('license_note', r.license_note);
@@ -333,9 +336,12 @@
     var form = $('#resForm');
     var data = {};
     ['title', 'slug', 'summary', 'description', 'kind', 'price', 'price_note', 'file_format', 'file_size',
-      'license_note', 'official_url', 'download_url', 'preview_image_url', 'tags', 'status'].forEach(function (k) {
-      data[k] = form.querySelector('[name="' + k + '"]').value.trim();
+      'license_note', 'official_url', 'download_url', 'preview_image_url', 'tags', 'status',
+      'premium_price', 'premium_currency'].forEach(function (k) {
+      var el = form.querySelector('[name="' + k + '"]');
+      data[k] = el ? el.value.trim() : '';
     });
+    data.premium = form.querySelector('[name="premium"]').checked ? 1 : 0;
     data.section_id = Number(form.querySelector('[name="section_id"]').value) || null;
     data.category_id = Number(form.querySelector('[name="category_id"]').value) || null;
     data.featured = form.querySelector('[name="featured"]').checked ? 1 : 0;
@@ -475,6 +481,21 @@
       '<button class="icon-mini danger" data-del="' + c.id + '" title="Delete">' + ICON.trash + '</button>' +
     '</div>';
   }
+
+  // Orders tab: mark an order paid or refunded by hand (no refund API is documented).
+  document.addEventListener('click', async function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-order-status]') : null;
+    if (!btn) return;
+    e.preventDefault();
+    var id = btn.getAttribute('data-order-id');
+    var next = btn.getAttribute('data-order-status');
+    if (!confirm('Mark order #' + id + ' as ' + next + '?')) return;
+    try {
+      await api('/admin/orders/' + id, { method: 'POST', body: { status: next } });
+      toast('Order updated');
+      setTimeout(function () { location.reload(); }, 400);
+    } catch (err) { toast(err.message, true); }
+  });
 
   $('#catForm').addEventListener('submit', async function (e) {
     e.preventDefault();
@@ -703,6 +724,13 @@
     $('#settingsForm [name="site_name"]').value = s.site_name || '';
     $('#settingsForm [name="site_tagline"]').value = s.site_tagline || '';
     $('#settingsForm [name="contact_email"]').value = s.contact_email || '';
+    var pay = $('#paymentsForm');
+    if (pay) {
+      pay.querySelector('[name="subscription_enabled"]').checked = String(s.subscription_enabled) === '1';
+      pay.querySelector('[name="subscription_price"]').value = s.subscription_price || '';
+      pay.querySelector('[name="subscription_currency"]').value = s.subscription_currency || 'EGP';
+      pay.querySelector('[name="subscription_days"]').value = s.subscription_days || '30';
+    }
   }
 
   $('#settingsForm').addEventListener('submit', async function (e) {
@@ -718,6 +746,25 @@
         }
       });
       toast('Settings saved');
+      state.meta = await api('/meta');
+    } catch (err) { toast(err.message, true); }
+  });
+
+  var paymentsForm = $('#paymentsForm');
+  if (paymentsForm) paymentsForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var form = e.target;
+    try {
+      await api('/admin/payments', {
+        method: 'PUT',
+        body: {
+          subscription_enabled: form.subscription_enabled.checked ? 1 : 0,
+          subscription_price: form.subscription_price.value.trim(),
+          subscription_currency: form.subscription_currency.value.trim(),
+          subscription_days: form.subscription_days.value.trim()
+        }
+      });
+      toast('Payment settings saved');
       state.meta = await api('/meta');
     } catch (err) { toast(err.message, true); }
   });

@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const db = require('./db');
 const auth = require('./auth');
+const payments = require('./payments');
 const { slugify } = require('./seed');
 
 const ROOT = path.join(__dirname, '..');
@@ -150,6 +151,22 @@ async function normaliseResource(input) {
     if (await db.get('SELECT id FROM software WHERE id = ?', n)) softwareIds.push(n);
   }
 
+  // Selling on the site: an optional price of its own, separate from the
+  // free/paid label (which describes the creator's own pricing).
+  const premium = Boolean(input.premium);
+  let premiumPrice = '';
+  let premiumCurrency = '';
+  if (premium) {
+    const raw = String(input.premium_price == null ? '' : input.premium_price).trim();
+    const amount = Number(raw);
+    if (!raw || !Number.isFinite(amount) || amount <= 0) {
+      errors.push('A premium resource needs a price greater than zero');
+    } else {
+      premiumPrice = amount.toFixed(2);
+    }
+    premiumCurrency = String(input.premium_currency || 'EGP').trim().toUpperCase().slice(0, 3) || 'EGP';
+  }
+
   return {
     errors,
     value: {
@@ -172,6 +189,9 @@ async function normaliseResource(input) {
       tags: String(input.tags || '').trim(),
       status,
       featured: input.featured ? 1 : 0,
+      premium: input.premium ? 1 : 0,
+      premium_price: premiumPrice,
+      premium_currency: premiumCurrency,
       software: softwareIds
     }
   };
@@ -220,11 +240,13 @@ async function createResource(payload) {
   const now = new Date().toISOString();
   const id = await db.insert(
     `INSERT INTO resources (slug,title,summary,description,section_id,category_id,kind,price,price_note,
-      official_url,download_url,source_url,file_format,file_size,license_note,preview_image_url,tags,status,featured,created_at,updated_at)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      official_url,download_url,source_url,file_format,file_size,license_note,preview_image_url,tags,status,featured,
+      premium,premium_price,premium_currency,created_at,updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     slug, value.title, value.summary, value.description, value.section_id, value.category_id, value.kind,
     value.price, value.price_note, value.official_url, value.download_url, value.source_url, value.file_format,
-    value.file_size, value.license_note, value.preview_image_url, value.tags, value.status, value.featured, now, now
+    value.file_size, value.license_note, value.preview_image_url, value.tags, value.status, value.featured,
+    value.premium, value.premium_price, value.premium_currency, now, now
   );
   await db.setSoftware(id, value.software);
   await saveFiles(id, payload.files);
@@ -240,10 +262,11 @@ async function updateResource(id, payload) {
   await db.run(
     `UPDATE resources SET slug=?,title=?,summary=?,description=?,section_id=?,category_id=?,kind=?,price=?,price_note=?,
       official_url=?,download_url=?,source_url=?,file_format=?,file_size=?,license_note=?,preview_image_url=?,tags=?,
-      status=?,featured=?,updated_at=? WHERE id=?`,
+      status=?,featured=?,premium=?,premium_price=?,premium_currency=?,updated_at=? WHERE id=?`,
     slug, value.title, value.summary, value.description, value.section_id, value.category_id, value.kind,
     value.price, value.price_note, value.official_url, value.download_url, value.source_url, value.file_format,
     value.file_size, value.license_note, value.preview_image_url, value.tags, value.status, value.featured,
+    value.premium, value.premium_price, value.premium_currency,
     new Date().toISOString(), id
   );
   await db.setSoftware(id, value.software);
@@ -400,6 +423,91 @@ async function importRows(rows) {
   return report;
 }
 
+// ---------------------------------------------------------------- checkout
+
+function validEmail(value) {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(value || '').trim());
+}
+
+function siteOrigin(url) {
+  return String(process.env.SITE_URL || url.origin || '').replace(/\/+$/, '');
+}
+
+/**
+ * Create an order and an EasyKash payment link for it.
+ * kind: 'resource' (one premium resource) or 'subscription' (the whole library for
+ * subscription_days). Nothing is granted here; only a verified callback does that.
+ */
+async function checkoutResponse(body, origin) {
+  const reply = (status, payload) => ({ status, payload });
+  if (!payments.isConfigured()) {
+    return reply(503, { ok: false, error: 'Payments are not switched on yet: the EasyKash API key and HMAC secret are missing. Set EASYKASH_API_KEY and EASYKASH_HMAC_SECRET and redeploy.' });
+  }
+  const name = String(body.name || '').trim().slice(0, 120);
+  const email = String(body.email || '').trim().toLowerCase().slice(0, 160);
+  const mobile = String(body.mobile || '').replace(/[^0-9+]/g, '').slice(0, 20);
+  const errors = [];
+  if (!name) errors.push('Name is required');
+  if (!validEmail(email)) errors.push('A valid email is required');
+  if (mobile.replace(/\D/g, '').length < 8) errors.push('A mobile number is required');
+  if (errors.length) return reply(400, { ok: false, error: errors.join(', ') });
+
+  const kind = body.kind === 'subscription' ? 'subscription' : 'resource';
+  let amount = '';
+  let currency = payments.config().currency;
+  let resource = null;
+
+  if (kind === 'resource') {
+    const resourceId = Number(body.resource_id) || 0;
+    resource = resourceId
+      ? await db.resourceById(resourceId)
+      : await db.resourceBySlug(String(body.slug || ''));
+    if (!resource || resource.status !== 'published') return reply(404, { ok: false, error: 'Resource not found' });
+    if (!Number(resource.premium)) return reply(400, { ok: false, error: 'That resource is not sold on this site' });
+    amount = String(resource.premium_price || '');
+    currency = String(resource.premium_currency || currency).toUpperCase();
+  } else {
+    const price = String(await db.setting('subscription_price', '') || '').trim();
+    if (!price || !(Number(price) > 0)) return reply(503, { ok: false, error: 'No subscription price is set' });
+    amount = Number(price).toFixed(2);
+    currency = String(await db.setting('subscription_currency', '') || currency).toUpperCase();
+  }
+
+  const order = await payments.createOrder({
+    kind,
+    resourceId: resource ? resource.id : null,
+    name,
+    email,
+    mobile,
+    amount,
+    currency
+  });
+
+  try {
+    const link = await payments.createPaymentLink({
+      amount,
+      currency,
+      name,
+      email,
+      mobile,
+      redirectUrl: `${String(origin).replace(/\/+$/, '')}/checkout/return`,
+      customerReference: order.reference
+    });
+    await payments.setOrderProviderDetails(order.id, { productCode: link.productCode });
+    return reply(200, { ok: true, reference: order.reference, redirectUrl: link.redirectUrl, amount, currency });
+  } catch (err) {
+    await db.run("UPDATE orders SET status = 'failed' WHERE id = ?", order.id);
+    console.error('[payments] create link failed:', err.message);
+    return reply(502, { ok: false, error: `EasyKash did not create the payment link: ${err.message}` });
+  }
+}
+
+// Thin wrapper for the JSON API: same work, written straight to the response.
+async function startCheckout(req, res, body, url) {
+  const { status, payload } = await checkoutResponse(body, siteOrigin(url));
+  return json(res, status, payload);
+}
+
 // ---------------------------------------------------------------- route handling
 
 async function handleApi(req, res, url) {
@@ -446,8 +554,13 @@ async function handleApi(req, res, url) {
         settings: {
           site_name: await db.setting('site_name'),
           site_tagline: await db.setting('site_tagline'),
-          contact_email: await db.setting('contact_email')
-        }
+          contact_email: await db.setting('contact_email'),
+          subscription_enabled: await db.setting('subscription_enabled', '0'),
+          subscription_price: await db.setting('subscription_price', ''),
+          subscription_currency: await db.setting('subscription_currency', 'EGP'),
+          subscription_days: await db.setting('subscription_days', '30')
+        },
+        payments: payments.status()
       });
     }
 
@@ -632,6 +745,28 @@ async function handleApi(req, res, url) {
       }
       return ok(res);
     }
+    if (isAdminRoute && seg[1] === 'payments' && method === 'PUT') {
+      const body = await readJson(req);
+      if (body.subscription_enabled !== undefined) {
+        await db.setSetting('subscription_enabled', body.subscription_enabled ? '1' : '0');
+      }
+      if (body.subscription_price !== undefined) {
+        const price = String(body.subscription_price).trim();
+        if (price && !(Number(price) > 0)) return fail(res, 400, 'Subscription price must be a number above zero');
+        await db.setSetting('subscription_price', price ? Number(price).toFixed(2) : '');
+      }
+      if (body.subscription_currency !== undefined) {
+        const cur = String(body.subscription_currency || '').trim().toUpperCase().slice(0, 3);
+        await db.setSetting('subscription_currency', cur || 'EGP');
+      }
+      if (body.subscription_days !== undefined) {
+        const days = Number(body.subscription_days);
+        if (days && !(days > 0)) return fail(res, 400, 'Days must be a positive number');
+        await db.setSetting('subscription_days', days ? String(Math.round(days)) : '30');
+      }
+      return ok(res, { payments: payments.status() });
+    }
+
     if (isAdminRoute && seg[1] === 'password' && method === 'POST') {
       const body = await readJson(req);
       if (!auth.verifyPassword(body.current || '', await db.setting('admin_password_hash', ''))) return fail(res, 403, 'Current password is wrong');
@@ -671,6 +806,79 @@ async function handleApi(req, res, url) {
       });
     }
 
+    // ---------------------------------------------------------------- payments
+    if (seg[0] === 'checkout' && method === 'POST') {
+      const body = await readJson(req);
+      return await startCheckout(req, res, body, url);
+    }
+
+    // EasyKash posts here after a successful payment. The HMAC is checked before
+    // anything is trusted; the order is only marked paid when it matches.
+    if (seg[0] === 'easykash' && seg[1] === 'callback' && method === 'POST') {
+      const raw = await readBody(req);
+      const text = raw.toString('utf8');
+      let payload = {};
+      try {
+        payload = JSON.parse(text || '{}');
+      } catch {
+        // Some providers post form-encoded bodies; accept that shape too.
+        payload = Object.fromEntries(new URLSearchParams(text));
+      }
+      if (!payments.verifyCallback(payload)) {
+        console.warn('[payments] callback rejected: signature mismatch');
+        return fail(res, 400, 'Invalid signature');
+      }
+      const order = await payments.orderByReference(String(payload.customerReference || ''));
+      if (!order) return fail(res, 404, 'Unknown order');
+      if (String(payload.status || '').toUpperCase() === 'PAID') {
+        await payments.markPaid(order, {
+          easykashRef: payload.easykashRef,
+          paymentMethod: payload.PaymentMethod,
+          voucher: payload.voucher,
+          payload
+        });
+      }
+      return ok(res, { reference: order.reference });
+    }
+
+    if (seg[0] === 'access' && seg[1] === 'restore' && method === 'POST') {
+      const body = await readJson(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(res, 400, 'Enter the email you paid with');
+      const order = await payments.findPaidOrderByEmail(email);
+      if (!order) return fail(res, 404, 'No paid order found for that email');
+      res.setHeader('set-cookie', payments.accessCookie(await payments.issueAccess(email)));
+      return ok(res, { email });
+    }
+
+    if (seg[0] === 'access' && seg[1] === 'logout' && method === 'POST') {
+      res.setHeader('set-cookie', payments.clearAccessCookie());
+      return ok(res);
+    }
+
+    if (seg[0] === 'access' && seg.length === 1 && method === 'GET') {
+      const access = await payments.accessFromRequest(req);
+      return ok(res, { access: await payments.accessSummary(access), payments: payments.status() });
+    }
+
+    // --- admin: orders
+    if (isAdminRoute && seg[1] === 'orders' && seg.length === 2 && method === 'GET') {
+      return ok(res, {
+        orders: await payments.listOrders(200),
+        summary: await payments.ordersSummary(),
+        payments: payments.status()
+      });
+    }
+    if (isAdminRoute && seg[1] === 'orders' && seg.length === 3 && method === 'POST') {
+      const body = await readJson(req);
+      const next = String(body.status || '').toLowerCase();
+      if (!['pending', 'paid', 'failed', 'canceled', 'refunded'].includes(next)) return fail(res, 400, 'Unknown status');
+      const order = await db.get('SELECT * FROM orders WHERE id = ?', Number(seg[2]));
+      if (!order) return fail(res, 404, 'Order not found');
+      await db.run('UPDATE orders SET status = ? WHERE id = ?', next, order.id);
+      return ok(res, { id: order.id, status: next });
+    }
+
     return fail(res, 404, 'Unknown API route');
   } catch (err) {
     const status = err.status || 500;
@@ -679,4 +887,4 @@ async function handleApi(req, res, url) {
   }
 }
 
-module.exports = { handleApi, checkUrl, createResource, updateResource, normaliseResource, parseCsv, uploadsEnabled, UPLOAD_DIR };
+module.exports = { handleApi, checkUrl, createResource, updateResource, normaliseResource, parseCsv, uploadsEnabled, checkoutResponse, siteOrigin, UPLOAD_DIR };

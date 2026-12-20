@@ -9,6 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { seedTaxonomy } = require('./seed');
+const { migrate } = require('./migrate');
 
 const ROOT = path.join(__dirname, '..');
 const isPostgresUrl = (url) => /^postgres(ql)?:\/\//i.test(String(url || ''));
@@ -109,6 +110,9 @@ async function init(databaseUrl = process.env.DATABASE_URL) {
         'schema_version', SCHEMA_VERSION
       );
     }
+    // Columns added after the first release are applied to older databases here.
+    const added = await migrate({ all, exec }, postgres);
+    if (added.length) console.log('[db] added columns:', added.join(', '));
     await seedTaxonomy({ all, get, run, exec, insert });
   });
   return backend;
@@ -116,7 +120,7 @@ async function init(databaseUrl = process.env.DATABASE_URL) {
 
 // Bump this when db/schema.postgres.sql or db/schema.sqlite.sql changes, so an
 // existing database gets the new DDL on its next boot.
-const SCHEMA_VERSION = '1';
+const SCHEMA_VERSION = '2';
 
 // Serialise boot-time work across processes. Postgres only: SQLite lives in one
 // process, so there is nothing to coordinate there.

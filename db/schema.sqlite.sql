@@ -66,6 +66,9 @@ CREATE TABLE IF NOT EXISTS resources (
   status            TEXT NOT NULL DEFAULT 'published',
   featured          INTEGER NOT NULL DEFAULT 0,
   download_count    INTEGER NOT NULL DEFAULT 0,
+  premium           INTEGER NOT NULL DEFAULT 0,
+  premium_price     TEXT,
+  premium_currency  TEXT,
   created_at        TEXT NOT NULL,
   updated_at        TEXT NOT NULL
 );
@@ -129,3 +132,39 @@ CREATE TRIGGER IF NOT EXISTS resources_au AFTER UPDATE ON resources BEGIN
   INSERT INTO resources_fts(rowid, title, summary, description, tags)
   VALUES (new.id, new.title, new.summary, new.description, new.tags);
 END;
+
+-- ---------------------------------------------------------------- payments (EasyKash)
+
+CREATE TABLE IF NOT EXISTS orders (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  reference        TEXT UNIQUE NOT NULL,
+  kind             TEXT NOT NULL DEFAULT 'resource',
+  resource_id      INTEGER REFERENCES resources(id) ON DELETE SET NULL,
+  buyer_name       TEXT,
+  buyer_email      TEXT,
+  buyer_mobile     TEXT,
+  amount           TEXT NOT NULL,
+  currency         TEXT NOT NULL DEFAULT 'EGP',
+  status           TEXT NOT NULL DEFAULT 'pending',
+  provider         TEXT NOT NULL DEFAULT 'easykash',
+  product_code     TEXT,
+  easykash_ref     TEXT,
+  payment_method   TEXT,
+  voucher          TEXT,
+  callback_payload TEXT,
+  created_at       TEXT NOT NULL,
+  paid_at          TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_orders_email ON orders(buyer_email);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+
+CREATE TABLE IF NOT EXISTS entitlements (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id    INTEGER REFERENCES orders(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL DEFAULT 'resource',
+  resource_id INTEGER REFERENCES resources(id) ON DELETE CASCADE,
+  email       TEXT NOT NULL,
+  expires_at  TEXT,
+  created_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_entitlements_email ON entitlements(email);
