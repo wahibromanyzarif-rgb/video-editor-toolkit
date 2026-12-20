@@ -175,15 +175,15 @@ and every resource has its own page (`/resource/<slug>`). Plus `/sitemap.xml`,
 Two suites, both run against a throwaway database, both green:
 
 ```bash
-npm test                      # 100 HTTP-level checks, SQLite
+npm test                      # 105 HTTP-level checks, SQLite
 npm run test:ui               # 15 browser checks, SQLite (needs Chrome)
 npm run test:pg               # both suites against a real Postgres server
-npm run test:vercel           # the 100 HTTP checks through the serverless entry point
+npm run test:vercel           # the same 105 checks through the serverless entry point
 npm run test:seed-boot        # first boot on an empty database loads 53 resources, once
 npm run shots                 # regenerates the screenshots
 ```
 
-- `test-results.txt` / `test-results-postgres.txt` — 100 passed, 0 failed on each backend. Covers every page, auth, validation,
+- `test-results.txt` / `test-results-postgres.txt` / `test-results-serverless.txt` — 105 passed, 0 failed on each path (SQLite, Postgres, serverless entry point). Covers every page, auth, validation,
   create/edit/delete, drafts, search, all filters, pagination, uploads, download
   tracking, link checking (live and dead), CSV/JSON import, export, contact form,
   settings, password change, escaping.

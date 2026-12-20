@@ -151,7 +151,7 @@ To run the test suite against a real Postgres server:
 (cd /tmp/pgenv && npm i embedded-postgres)    # throwaway Postgres binaries, not a project dependency
 npm run test:pg                               # 100 HTTP + 15 browser checks against Postgres
 npm test                                      # same suite against SQLite
-npm run test:vercel                           # same 100 checks through the serverless entry point
+npm run test:vercel                           # same 105 checks through the serverless entry point
 npm run test:seed-boot                        # first boot on an empty database loads 53 resources once
 ```
 

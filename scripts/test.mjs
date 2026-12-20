@@ -95,6 +95,18 @@ async function main() {
   await new Promise((resolve) => linkServer.listen(3998, '127.0.0.1', resolve));
   const liveLink = 'http://127.0.0.1:3998/pack.zip';
 
+  // ---------------------------------------------------------------- static assets
+  console.log('Static assets');
+  for (const [asset, type] of [
+    ['/public/css/app.css', 'text/css'],
+    ['/public/js/site.js', 'text/javascript'],
+    ['/public/js/admin.js', 'text/javascript'],
+    ['/public/img/favicon.svg', 'image/svg+xml']
+  ]) {
+    const file = await req(asset);
+    check(`asset ${asset}`, file.status === 200 && (file.headers.get('content-type') || '').startsWith(type) && file.text.length > 200, `${file.status} ${file.headers.get('content-type')} ${file.text.length}b`);
+  }
+
   // ---------------------------------------------------------------- public pages
   console.log('Public pages');
   const home = await req('/');
@@ -102,6 +114,7 @@ async function main() {
   check('home shows the five specialties', ['Social Media &amp; Reels Editor', 'Commercial &amp; Brand Advertising Editor', 'YouTube &amp; Content Creator Editor', 'Cinematic &amp; Professional Editor', 'AI Video Editor Toolkit'].every((n) => has(home.text, n)));
   check('home shows an intentional empty state', has(home.text, 'built and waiting for its first resources'));
   check('home has the search form', has(home.text, 'hero-search'));
+  check('home links the stylesheet path that is actually served', has(home.text, 'href="/public/css/app.css"'));
   check('home counts all 96 categories (78 specialty + 18 library)', has(home.text, '>96<'));
 
   const sectionSlugs = ['social-media', 'commercial', 'youtube', 'cinematic', 'ai'];

@@ -1,13 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [
-    { "source": "/public/(.*)", "destination": "/$1" },
-    { "source": "/(.*)", "destination": "/api/index" }
-  ],
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "{db/**,data/seed/**}"
+      "includeFiles": ["db/**", "data/seed/**", "public/**"]
     }
   }
 }
