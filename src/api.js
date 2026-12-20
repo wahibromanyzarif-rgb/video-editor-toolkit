@@ -10,6 +10,13 @@ const { slugify } = require('./seed');
 const ROOT = path.join(__dirname, '..');
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(ROOT, 'uploads');
 
+// File uploads write to this machine's disk. On a serverless host there is no disk
+// that survives a request, so the feature is switched off rather than silently
+// losing files: links are the primary way to attach anything here.
+function uploadsEnabled() {
+  return !(process.env.VERCEL === '1' || process.env.DISABLE_UPLOADS === '1');
+}
+
 // ---------------------------------------------------------------- helpers
 
 function json(res, status, payload) {
@@ -494,6 +501,10 @@ async function handleApi(req, res, url) {
 
     // --- admin: upload
     if (isAdminRoute && seg[1] === 'upload' && method === 'POST') {
+      if (!uploadsEnabled()) {
+        await readBody(req).catch(() => {});
+        return fail(res, 501, 'Uploads are switched off on this deployment: it has no disk that survives a request, so an uploaded file would be gone before anyone could download it. Use a Google Drive, Dropbox or direct link instead, in the "Extra download links" field.');
+      }
       const contentType = req.headers['content-type'] || '';
       const match = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(contentType);
       if (!match) return fail(res, 400, 'Expected a multipart upload');
@@ -668,4 +679,4 @@ async function handleApi(req, res, url) {
   }
 }
 
-module.exports = { handleApi, checkUrl, createResource, updateResource, normaliseResource, parseCsv, UPLOAD_DIR };
+module.exports = { handleApi, checkUrl, createResource, updateResource, normaliseResource, parseCsv, uploadsEnabled, UPLOAD_DIR };

@@ -15,9 +15,11 @@
     "test:ui": "node --disable-warning=ExperimentalWarning scripts/ui-test.mjs",
     "shots": "node --disable-warning=ExperimentalWarning scripts/shots.mjs",
     "seed": "node --disable-warning=ExperimentalWarning scripts/seed-social.mjs",
-    "verify": "node --disable-warning=ExperimentalWarning scripts/verify-pages.mjs"
+    "verify": "node --disable-warning=ExperimentalWarning scripts/verify-pages.mjs",
+    "test:vercel": "SERVERLESS=1 VERCEL=1 node --disable-warning=ExperimentalWarning scripts/test.mjs",
+    "test:seed-boot": "node --disable-warning=ExperimentalWarning scripts/test-seed-boot.mjs"
   },
-  "optionalDependencies": {
+  "dependencies": {
     "pg": "8.23.1"
   }
 }

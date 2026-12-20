@@ -10,12 +10,21 @@ import os from 'node:os';
 
 const require = createRequire(import.meta.url);
 const USE_POSTGRES = /^postgres(ql)?:\/\//i.test(process.env.DATABASE_URL || '');
+// SERVERLESS=1 drives the same suite through the serverless entry point
+// (src/serverless.js) instead of the long-running server, so the Vercel path is
+// tested by the same 100 checks. Set VERCEL=1 with it to mimic the read-only disk.
+const SERVERLESS = process.env.SERVERLESS === '1';
 const tmpDb = path.join(os.tmpdir(), `vet-test-${Date.now()}.db`);
 const tmpUploads = path.join(os.tmpdir(), `vet-test-uploads-${Date.now()}`);
 if (!USE_POSTGRES) process.env.DB_PATH = tmpDb;
+// This suite tests an empty library on purpose (empty states, the first resource
+// created by hand), so the first-boot content loader stays off here. It has its
+// own test: scripts/test-seed-boot.mjs.
+process.env.AUTO_SEED = '0';
 process.env.UPLOAD_DIR = tmpUploads;
 
 const { createServer } = require('../src/server.js');
+const serverlessEntry = SERVERLESS ? require('../src/serverless.js') : null;
 const db = require('../src/db.js');
 const auth = require('../src/auth.js');
 
@@ -67,7 +76,13 @@ function has(html, needle) {
 }
 
 async function main() {
-  const server = await createServer();
+  let server;
+  if (SERVERLESS) {
+    await serverlessEntry.ensureReady();
+    server = http.createServer(serverlessEntry.handler);
+  } else {
+    server = await createServer();
+  }
   await new Promise((resolve) => server.listen(PORT, '127.0.0.1', resolve));
   await db.setSetting('admin_password_hash', auth.hashPassword('correct-horse-9'));
   console.log(`\nServer up on ${BASE} (backend: ${db.backend()})\n`);
@@ -248,18 +263,32 @@ async function main() {
   form.append('file', new Blob([Buffer.from('fake zip bytes for testing')], { type: 'application/zip' }), 'pack.zip');
   const up = await fetch(BASE + '/api/admin/upload', { method: 'POST', body: form, headers: { cookie } });
   const upJson = await up.json();
-  check('upload accepted', up.status === 200 && upJson.ok && upJson.files.length === 1, JSON.stringify(upJson).slice(0, 120));
-  const uploadedUrl = upJson.files[0].url;
-  const fetchUp = await req(uploadedUrl);
-  check('uploaded file is served back', fetchUp.status === 200 && has(fetchUp.text, 'fake zip bytes'));
-  const withUpload = await req(`/api/admin/resources/${resId}`, {
-    method: 'PUT',
-    body: {
-      title: 'Kodak 2383 Emulation LUTs (v2)', section_id: section.id, category_id: cat.id, price: 'paid',
-      files: [{ label: 'Hosted copy', provider: 'upload', url: uploadedUrl, format: 'ZIP', size: '23 KB' }]
-    }
-  });
-  check('uploaded file can be attached to a resource', withUpload.status === 200 && has((await req(`/resource/${resSlug}`)).text, 'Hosted copy'));
+  if (SERVERLESS) {
+    check('upload refused on a diskless host', up.status === 501 && /switched off/i.test(upJson.error || ''), `${up.status} ${JSON.stringify(upJson).slice(0, 160)}`);
+    const adminHtml = (await req('/admin')).text;
+    check('admin page says uploads are off instead of offering the button', has(adminHtml, 'Uploads are off on this deployment') && !has(adminHtml, 'id="uploadBtn"'));
+    const withLink = await req(`/api/admin/resources/${resId}`, {
+      method: 'PUT',
+      body: {
+        title: 'Kodak 2383 Emulation LUTs (v2)', section_id: section.id, category_id: cat.id, price: 'paid',
+        files: [{ label: 'Creator download', provider: 'drive', url: liveLink, format: 'ZIP', size: '23 KB' }]
+      }
+    });
+    check('a Drive link still attaches on a diskless host', withLink.status === 200 && has((await req(`/resource/${resSlug}`)).text, 'Creator download'));
+  } else {
+    check('upload accepted', up.status === 200 && upJson.ok && upJson.files.length === 1, JSON.stringify(upJson).slice(0, 120));
+    const uploadedUrl = upJson.files[0].url;
+    const fetchUp = await req(uploadedUrl);
+    check('uploaded file is served back', fetchUp.status === 200 && has(fetchUp.text, 'fake zip bytes'));
+    const withUpload = await req(`/api/admin/resources/${resId}`, {
+      method: 'PUT',
+      body: {
+        title: 'Kodak 2383 Emulation LUTs (v2)', section_id: section.id, category_id: cat.id, price: 'paid',
+        files: [{ label: 'Hosted copy', provider: 'upload', url: uploadedUrl, format: 'ZIP', size: '23 KB' }]
+      }
+    });
+    check('uploaded file can be attached to a resource', withUpload.status === 200 && has((await req(`/resource/${resSlug}`)).text, 'Hosted copy'));
+  }
 
   // ---------------------------------------------------------------- categories / software
   console.log('\nCategories and software');
@@ -389,10 +418,11 @@ async function main() {
     console.log('\nFailures:');
     failures.forEach((f) => console.log('  - ' + f));
   }
-  const report = [`VIDEO EDITOR ULTIMATE TOOLKIT — end-to-end test run (${db.backend()})`, new Date().toISOString(), '', `${pass} passed, ${fail} failed`, '']
+  const report = [`VIDEO EDITOR ULTIMATE TOOLKIT — end-to-end test run (${db.backend()}${SERVERLESS ? ', serverless entry point' : ''})`, new Date().toISOString(), '', `${pass} passed, ${fail} failed`, '']
     .concat(failures.map((f) => 'FAIL: ' + f))
     .join('\n');
-  fs.writeFileSync(path.join(process.cwd(), USE_POSTGRES ? 'test-results-postgres.txt' : 'test-results.txt'), report);
+  const resultsFile = SERVERLESS ? 'test-results-serverless.txt' : (USE_POSTGRES ? 'test-results-postgres.txt' : 'test-results.txt');
+  fs.writeFileSync(path.join(process.cwd(), resultsFile), report);
 
   await new Promise((resolve) => server.close(resolve));
   await new Promise((resolve) => linkServer.close(resolve));

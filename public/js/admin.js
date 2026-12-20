@@ -391,7 +391,8 @@
 
   // ---------------------------------------------------------------- upload
 
-  $('#uploadBtn').addEventListener('click', async function () {
+  var uploadBtn = $('#uploadBtn');
+  if (uploadBtn) uploadBtn.addEventListener('click', async function () {
     var input = $('#uploadInput');
     var stateEl = $('#uploadState');
     if (!input.files || !input.files[0]) {

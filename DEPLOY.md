@@ -1,9 +1,15 @@
 # Deploying VIDEO EDITOR ULTIMATE TOOLKIT
 
-Target setup: **Neon Postgres** (free) + **Render free Web Service**.
-Total cost: $0. Time: about 15 minutes.
+Two free ways to put this online, both against **Neon Postgres** (free):
 
-The app runs on SQLite locally with no setup. On Render it runs on Postgres, chosen
+- **Option A — Render** free web service (a normal long-running Node server). Render asks
+  some accounts for a card before it will create even a free service; if his card is
+  refused, use Option B.
+- **Option B — Vercel** (serverless, no card). The same app runs as one function.
+
+Total cost: $0. Time: about 15 minutes either way.
+
+The app runs on SQLite locally with no setup. On both hosts it runs on Postgres, chosen
 automatically by the `DATABASE_URL` environment variable.
 
 ---
@@ -28,7 +34,9 @@ empty database.
 
 ---
 
-## Step 2 — Deploy the code (Render)
+## Step 2 — Deploy the code
+
+### Option A — Render
 
 1. Push this folder to a GitHub repository (private is fine).
 2. Go to <https://render.com> → **New** → **Web Service** → connect the repository.
@@ -58,6 +66,48 @@ empty database.
    taxonomy and starts serving.
 
 6. Open the URL Render gives you (`https://your-service.onrender.com`), then `/admin`.
+
+---
+
+### Option B — Vercel (no card needed)
+
+Vercel's Hobby plan is free and does not ask for a payment method. It runs the app as one
+serverless function (`api/index.js`), which wraps the same router the local server uses.
+
+1. Push this folder to GitHub (already done: `wahibromanyzarif-rgb/video-editor-toolkit`).
+2. Go to <https://vercel.com> → sign in with GitHub → **Add New… → Project** → import
+   `video-editor-toolkit`.
+3. Leave the framework preset as **Other** and the build command as the default
+   (`npm install`). There is no build step; `vercel.json` sends every request to the
+   function.
+4. Before the first deploy, open **Environment Variables** and add:
+
+   | Key | Value |
+   |---|---|
+   | `DATABASE_URL` | the Neon connection string (the **pooled** one, host ends in `-pooler`) |
+   | `ADMIN_PASSWORD` | a password you choose, at least 12 characters |
+
+   `ADMIN_PASSWORD` matters more here than on Render: a serverless instance has no disk,
+   so there is no file to print a generated password into. Without it the app still
+   creates an admin, but nobody can read the password.
+5. Open **Settings → Functions → Region** and pick **Frankfurt** (`fra1`), the same region
+   as the Neon database. Default is Washington, which adds a round trip to every query.
+6. Open **Settings → General → Node.js Version** and pick **22.x**.
+7. **Deploy.** The first request boots the app: it creates the schema if needed, seeds the
+   taxonomy, and loads the 53 curated resources into an empty database. Nothing to run by
+   hand.
+
+Then open the deployment URL, and `/admin` for the admin area.
+
+**What is different on Vercel**
+
+| Topic | What happens |
+|---|---|
+| **Uploads** | Turned off on purpose. The filesystem is read-only, so an uploaded file would be gone before anyone could download it. The admin form says so and points at the link fields; Google Drive / Dropbox / direct links work exactly as they do locally. |
+| **First request** | Cold starts take about a second, plus a second or two if Neon has scaled to zero. |
+| **Limits (Hobby)** | 300 s maximum per request, 2 GB memory, 4.5 MB request and response bodies. Ordinary page views are a few hundred KB at most. |
+| **Pooled connection** | Use Neon's `-pooler` host. Each serverless instance keeps its own small pool; the pooled endpoint is what keeps that under Neon's connection limit. |
+| **Logs** | Runtime logs are kept for 1 hour on Hobby; open the deployment's **Logs** tab to watch a boot. |
 
 ---
 
@@ -91,7 +141,7 @@ empty database.
 ## Running against Postgres locally (optional)
 
 ```bash
-npm install                                   # installs the one optional dependency, pg
+npm install                                   # installs the one dependency, pg
 DATABASE_URL="postgres://user:pass@localhost:5432/vet" npm start
 ```
 
@@ -101,6 +151,8 @@ To run the test suite against a real Postgres server:
 (cd /tmp/pgenv && npm i embedded-postgres)    # throwaway Postgres binaries, not a project dependency
 npm run test:pg                               # 100 HTTP + 15 browser checks against Postgres
 npm test                                      # same suite against SQLite
+npm run test:vercel                           # same 100 checks through the serverless entry point
+npm run test:seed-boot                        # first boot on an empty database loads 53 resources once
 ```
 
 ---
@@ -119,8 +171,8 @@ npm test                                      # same suite against SQLite
 
 ## Notes on the Postgres implementation
 
-- One dependency only: `pg` (pinned in `optionalDependencies`). Everything else is Node's
-  standard library.
+- One dependency only: `pg` (pinned in `dependencies`). Everything else is Node's standard
+  library. On SQLite, `pg` is installed but never used.
 - The schema lives in `db/schema.postgres.sql` and is applied with `CREATE TABLE IF NOT
   EXISTS` on every boot, so it is safe to redeploy.
 - Search uses Postgres full-text search (`to_tsvector('simple', …)`) with a GIN index; on

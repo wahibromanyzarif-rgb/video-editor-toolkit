@@ -1,6 +1,7 @@
 'use strict';
 
 const db = require('./db');
+const { uploadsEnabled } = require('./api');
 const R = require('./render');
 
 const { esc, icon, layout, resourceCard, emptyState, filterBar, pagination, crumbs, priceBadge, formatDate } = R;
@@ -687,12 +688,15 @@ async function adminDashboard() {
           </div>
 
           <div class="form-row full">
-            <span class="field-label">Upload a file (stored on this server)</span>
-            <div class="upload-row">
+            <span class="field-label">Upload a file</span>
+            ${uploadsEnabled()
+              ? `<div class="upload-row">
               <input type="file" id="uploadInput">
               <button type="button" class="btn btn-ghost btn-sm" id="uploadBtn">${icon('upload')} Upload</button>
               <span class="muted small" id="uploadState"></span>
             </div>
+            <p class="muted small">Stored on this server's disk. On a host with an ephemeral filesystem the file disappears on the next deploy.</p>`
+              : `<p class="muted small">Uploads are off on this deployment: it has no disk that survives a request. Add a Google Drive, Dropbox or direct link in "Extra download links" above. Links are the main way files are attached here, and they keep working after a redeploy.</p>`}
           </div>
 
           <div class="form-actions">

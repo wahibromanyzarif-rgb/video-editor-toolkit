@@ -15,6 +15,9 @@ const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(ROOT, 'uploads');
+// Serverless hosts (Vercel and friends) give the code a read-only filesystem apart
+// from /tmp. Nothing here may depend on writing next to the code there.
+const READ_ONLY_FS = process.env.VERCEL === '1' || process.env.READ_ONLY_FS === '1';
 
 const MIME = {
   '.css': 'text/css; charset=utf-8',
@@ -226,7 +229,11 @@ async function router(req, res) {
   return send(res, 404, await pages.notFound());
 }
 
-async function createServer() {
+// Everything that has to happen once before the first request: connect, create the
+// schema, make sure there is an admin password, and fill an empty library.
+// On a long-running server this runs once; on a serverless host it runs once per
+// warm instance, so it has to be cheap and safe to run more than once at a time.
+async function prepare() {
   const backend = await db.init();
 
   let generated = null;
@@ -236,21 +243,25 @@ async function createServer() {
   } else {
     generated = await auth.ensureAdminPassword();
   }
-  if (generated) {
+  if (generated && !READ_ONLY_FS) {
     fs.mkdirSync(path.join(ROOT, 'data'), { recursive: true });
     fs.writeFileSync(
       path.join(ROOT, 'data', 'admin-credentials.txt'),
       `VIDEO EDITOR ULTIMATE TOOLKIT - initial admin password\n\nPassword: ${generated}\n\nSign in at /admin and change this in Settings.\n`
     );
     console.log(`[admin] initial password: ${generated}  (saved to data/admin-credentials.txt)`);
+  } else if (generated) {
+    console.warn('[admin] no admin password was stored yet and ADMIN_PASSWORD is empty. A random one was generated, but this deployment has no writable disk to save it to, so nobody can read it. Set ADMIN_PASSWORD in the environment and redeploy.');
   }
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+  if (!READ_ONLY_FS) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
   // A fresh database (a new Neon project, for example) starts empty; fill it so the
-  // site is never a blank shelf. Set AUTO_SEED=0 to skip this.
+  // site is never a blank shelf. Set AUTO_SEED=0 to skip this. The lock keeps two
+  // cold instances from loading the same 53 resources twice.
   if (process.env.AUTO_SEED !== '0') {
     try {
-      const seeded = await content.seedIfEmpty((line) => console.log(line));
+      const seeded = await db.withLock('vet-content-seed', () => content.seedIfEmpty((line) => console.log(line)));
       if (seeded && seeded.created) {
         console.log(`[content] loaded ${seeded.created} resources${seeded.errors.length ? `, ${seeded.errors.length} skipped` : ''}`);
       }
@@ -258,6 +269,12 @@ async function createServer() {
       console.error('[content] seed on boot failed:', err.message);
     }
   }
+
+  return backend;
+}
+
+async function createServer() {
+  const backend = await prepare();
 
   const server = http.createServer((req, res) => {
     router(req, res).catch((err) => {
@@ -289,4 +306,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer };
+module.exports = { createServer, prepare, router, READ_ONLY_FS };

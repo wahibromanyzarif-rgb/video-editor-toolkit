@@ -77,19 +77,42 @@ function normaliseRow(row) {
 
 async function init(databaseUrl = process.env.DATABASE_URL) {
   if (backend) return backend;
-  if (isPostgresUrl(databaseUrl)) {
+  const postgres = isPostgresUrl(databaseUrl);
+  if (postgres) {
     backend = 'postgres';
     initPostgres(databaseUrl);
-    const schema = fs.readFileSync(path.join(ROOT, 'db', 'schema.postgres.sql'), 'utf8');
-    await pool.query(schema);
   } else {
     backend = 'sqlite';
     const file = databaseUrl || process.env.DB_PATH || path.join(ROOT, 'data', 'app.db');
     initSqlite(file);
-    sqlite.exec(fs.readFileSync(path.join(ROOT, 'db', 'schema.sqlite.sql'), 'utf8'));
   }
-  await seedTaxonomy({ all, get, run, exec, insert });
+  const schemaFile = postgres ? 'schema.postgres.sql' : 'schema.sqlite.sql';
+  const schema = fs.readFileSync(path.join(ROOT, 'db', schemaFile), 'utf8');
+  // Two serverless instances can boot at the same moment; the lock keeps them from
+  // running the schema and the taxonomy insert at the same time.
+  await withLock('vet-schema', async () => {
+    if (postgres) await pool.query(schema);
+    else sqlite.exec(schema);
+    await seedTaxonomy({ all, get, run, exec, insert });
+  });
   return backend;
+}
+
+// Serialise boot-time work across processes. Postgres only: SQLite lives in one
+// process, so there is nothing to coordinate there.
+async function withLock(name, fn) {
+  if (backend !== 'postgres' || !pool) return fn();
+  const client = await pool.connect();
+  try {
+    await client.query('SELECT pg_advisory_lock(hashtext($1))', [name]);
+    try {
+      return await fn();
+    } finally {
+      await client.query('SELECT pg_advisory_unlock(hashtext($1))', [name]);
+    }
+  } finally {
+    client.release();
+  }
 }
 
 function currentBackend() {
@@ -436,6 +459,7 @@ async function setSetting(key, value) {
 
 module.exports = {
   init,
+  withLock,
   close,
   backend: currentBackend,
   all,

@@ -40,12 +40,26 @@ Environment variables (all optional):
 | | SQLite (default) | Postgres (`DATABASE_URL`) |
 |---|---|---|
 | Setup | none, file at `data/app.db` | `npm install` (one package: `pg`, pinned) |
-| Used for | local development, single small server | production on Render / Neon |
+| Used for | local development, single small server | production on Render or Vercel, with Neon |
 | Schema | `db/schema.sqlite.sql` | `db/schema.postgres.sql` |
 | Search | FTS5 index + triggers | `to_tsvector('simple', …)` + GIN index |
 | Created | automatically on first boot | automatically on first boot (`CREATE TABLE IF NOT EXISTS`) |
 
 `GET /health` reports which backend is live. Both are covered by the test suites.
+
+## Three ways to run it
+
+| Entry point | Command | What it is |
+|---|---|---|
+| Local server | `npm start` | A normal Node HTTP server on `PORT` (default 3000). SQLite by default, Postgres when `DATABASE_URL` is set. |
+| Render / any PaaS | `npm start` | The same server. Long-running, so uploads and a disk exist. |
+| Vercel | `api/index.js` | A serverless function wrapping the same router (`src/serverless.js`). Postgres only, uploads off, boot runs once per warm instance. |
+
+The Vercel path is an addition, not a rewrite: the pages, the API, the admin area and the
+database layer are the same code. `vercel.json` rewrites every request to the function and
+bundles the schema and seed files with it. On that host the filesystem is read-only, so
+uploads answer with a clear message instead of pretending to save, and the admin form
+offers links only.
 
 ## What is in the database
 
@@ -164,6 +178,8 @@ Two suites, both run against a throwaway database, both green:
 npm test                      # 100 HTTP-level checks, SQLite
 npm run test:ui               # 15 browser checks, SQLite (needs Chrome)
 npm run test:pg               # both suites against a real Postgres server
+npm run test:vercel           # the 100 HTTP checks through the serverless entry point
+npm run test:seed-boot        # first boot on an empty database loads 53 resources, once
 npm run shots                 # regenerates the screenshots
 ```
 
