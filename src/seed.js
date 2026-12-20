@@ -229,8 +229,13 @@ async function seedTaxonomy(db) {
     contact_email: '',
     seeded_at: now
   };
-  for (const [k, v] of Object.entries(defaults)) {
-    await db.run('INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT DO NOTHING', k, v);
+  const entries = Object.entries(defaults);
+  if (entries.length) {
+    const placeholders = entries.map(() => '(?,?)').join(',');
+    await db.run(
+      `INSERT INTO settings (key, value) VALUES ${placeholders} ON CONFLICT DO NOTHING`,
+      ...entries.flat()
+    );
   }
 }
 

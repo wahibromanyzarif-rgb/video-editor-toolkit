@@ -91,12 +91,32 @@ async function init(databaseUrl = process.env.DATABASE_URL) {
   // Two serverless instances can boot at the same moment; the lock keeps them from
   // running the schema and the taxonomy insert at the same time.
   await withLock('vet-schema', async () => {
-    if (postgres) await pool.query(schema);
-    else sqlite.exec(schema);
+    // A cold start on a serverless host pays for every round trip, so the DDL only
+    // runs when this database is new or its schema is older than this build. Bump
+    // SCHEMA_VERSION whenever db/schema.*.sql changes.
+    let upToDate = false;
+    try {
+      const row = await get("SELECT value FROM settings WHERE key = ?", 'schema_version');
+      upToDate = Boolean(row) && row.value === SCHEMA_VERSION;
+    } catch {
+      upToDate = false;
+    }
+    if (!upToDate) {
+      if (postgres) await pool.query(schema);
+      else sqlite.exec(schema);
+      await run(
+        'INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+        'schema_version', SCHEMA_VERSION
+      );
+    }
     await seedTaxonomy({ all, get, run, exec, insert });
   });
   return backend;
 }
+
+// Bump this when db/schema.postgres.sql or db/schema.sqlite.sql changes, so an
+// existing database gets the new DDL on its next boot.
+const SCHEMA_VERSION = '1';
 
 // Serialise boot-time work across processes. Postgres only: SQLite lives in one
 // process, so there is nothing to coordinate there.
