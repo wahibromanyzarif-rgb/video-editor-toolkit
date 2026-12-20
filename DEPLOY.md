@@ -63,16 +63,13 @@ empty database.
 
 ## Step 3 — After the first deploy
 
-- **Load the Social Media & Reels content.** The 53 resources live in the SQLite file
-  that ships in the zip; a fresh Neon database starts empty. In Render open
-  **Shell** for the service and run once:
-
-  ```bash
-  npm run seed
-  ```
-
-  It is idempotent — running it again skips anything already there. (Locally, the
-  content is already in `data/app.db`, so nothing to do.)
+- **The content loads itself.** On first boot against an empty database the app
+  creates the schema, seeds the taxonomy and loads the curated resources
+  (`src/content.js`). Nothing to run by hand — and nothing to run in a shell,
+  because a **free Render web service has no Shell and no SSH** (Render docs,
+  "SSH and Shell Access": Free web service ❌ ❌). This database was already filled
+  during setup, so the first deploy simply connects to a populated library.
+  Set `AUTO_SEED=0` if you ever want an empty library to stay empty.
 
 - Sign in at `/admin` and **change the admin password** (Settings tab).
 - Add one real resource and open its page to confirm the whole path works.

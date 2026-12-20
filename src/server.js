@@ -6,6 +6,7 @@ const path = require('node:path');
 const { URL } = require('node:url');
 
 const db = require('./db');
+const content = require('./content');
 const auth = require('./auth');
 const pages = require('./pages');
 const { handleApi } = require('./api');
@@ -244,6 +245,19 @@ async function createServer() {
     console.log(`[admin] initial password: ${generated}  (saved to data/admin-credentials.txt)`);
   }
   fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+  // A fresh database (a new Neon project, for example) starts empty; fill it so the
+  // site is never a blank shelf. Set AUTO_SEED=0 to skip this.
+  if (process.env.AUTO_SEED !== '0') {
+    try {
+      const seeded = await content.seedIfEmpty((line) => console.log(line));
+      if (seeded && seeded.created) {
+        console.log(`[content] loaded ${seeded.created} resources${seeded.errors.length ? `, ${seeded.errors.length} skipped` : ''}`);
+      }
+    } catch (err) {
+      console.error('[content] seed on boot failed:', err.message);
+    }
+  }
 
   const server = http.createServer((req, res) => {
     router(req, res).catch((err) => {

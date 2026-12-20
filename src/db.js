@@ -39,8 +39,19 @@ function initPostgres(url) {
       'DATABASE_URL is set but the Postgres driver is missing. Run `npm install` (it installs the pinned pg package), or unset DATABASE_URL to use the local SQLite file.'
     );
   }
-  const ssl = /sslmode=require|neon\.tech|render\.com/i.test(url) ? { rejectUnauthorized: false } : undefined;
-  pool = new pg.Pool({ connectionString: url, ssl, max: Number(process.env.PG_POOL_MAX || 5) });
+  // Managed Postgres (Neon, Render) requires TLS. Set it here rather than through
+  // sslmode in the URL: pg 8 warns about the libpq meaning of "require", and a
+  // connection string pasted from a dashboard often carries it.
+  const needsSsl = /sslmode=|neon\.tech|render\.com|amazonaws\.com|supabase\.co/i.test(url);
+  let connectionString = url;
+  if (/[?&]sslmode=/.test(url)) {
+    connectionString = url.replace(/([?&])sslmode=[^&]*&?/g, '$1').replace(/[?&]$/, '');
+  }
+  pool = new pg.Pool({
+    connectionString,
+    ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
+    max: Number(process.env.PG_POOL_MAX || 5)
+  });
   pool.on('error', (err) => console.error('[pg] idle client error', err.message));
   return pool;
 }
