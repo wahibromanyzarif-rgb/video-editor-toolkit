@@ -90,7 +90,11 @@ async function navModel() {
   return { sections, stats };
 }
 
-function sidebar({ active = '', stats, sections }) {
+function sidebar({ active = '', stats, sections, siteName = 'VIDEO EDITOR ULTIMATE TOOLKIT' }) {
+  // The wordmark follows the site name in Settings: first word big, the rest small.
+  const brandWords = String(siteName).trim().split(/\s+/);
+  const brandFirst = brandWords[0] || 'EditVault';
+  const brandRest = brandWords.slice(1).join(' ');
   const navSection = (s) => `
     <a class="nav-item ${active === 'section:' + s.slug ? 'is-active' : ''}" href="/sections/${s.slug}">
       <span class="nav-ic">${icon(s.icon)}</span>
@@ -103,8 +107,8 @@ function sidebar({ active = '', stats, sections }) {
     <a class="brand" href="/">
       <span class="brand-mark">${icon('play')}</span>
       <span class="brand-text">
-        <strong>VIDEO EDITOR</strong>
-        <small>ULTIMATE TOOLKIT</small>
+        <strong>${esc(brandFirst)}</strong>
+        ${brandRest ? `<small>${esc(brandRest)}</small>` : ''}
       </span>
     </a>
 
@@ -146,7 +150,7 @@ function sidebar({ active = '', stats, sections }) {
 
 async function layout({ title, description = '', active = '', body = '', bodyClass = '', admin = false, noSearch = false }) {
   const { sections, stats } = await navModel();
-  const siteName = await db.setting('site_name', 'VIDEO EDITOR ULTIMATE TOOLKIT');
+  const siteName = await db.setting('site_name', 'EditVault');
   const tagline = await db.setting('site_tagline', '');
   return `<!doctype html>
 <html lang="en">
@@ -164,7 +168,7 @@ async function layout({ title, description = '', active = '', body = '', bodyCla
 </head>
 <body class="${bodyClass}">
 <div class="app ${admin ? 'app-admin' : ''}">
-  ${sidebar({ active, stats, sections })}
+  ${sidebar({ active, stats, sections, siteName })}
   <div class="main">
     <header class="topbar">
       <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open navigation">${icon('menu')}</button>

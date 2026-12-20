@@ -503,7 +503,7 @@ async function aboutPage(notice = '') {
       <div>
         <p class="eyebrow">About</p>
         <h1>One library instead of forty browser tabs</h1>
-        <p class="page-sub">VIDEO EDITOR ULTIMATE TOOLKIT is a curated index of the tools, templates and assets video editors actually use — organised by the kind of editing you do, with every item pointing at its official source.</p>
+        <p class="page-sub">${esc(await db.setting('site_name', 'EditVault'))} is a curated index of the tools, templates and assets video editors actually use — organised by the kind of editing you do, with every item pointing at its official source.</p>
       </div>
     </section>
 
@@ -545,7 +545,8 @@ async function aboutPage(notice = '') {
     </section>
   </main>`;
 
-  return await layout({ title: 'About & Contact', description: 'About VIDEO EDITOR ULTIMATE TOOLKIT and how to get in touch.', active: 'about', body });
+  const siteName = await db.setting('site_name', 'EditVault');
+  return await layout({ title: 'About & Contact', description: `About ${siteName} and how to get in touch.`, active: 'about', body });
 }
 
 // ---------------------------------------------------------------- admin

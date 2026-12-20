@@ -224,7 +224,7 @@ async function seedTaxonomy(db) {
   }
 
   const defaults = {
-    site_name: 'VIDEO EDITOR ULTIMATE TOOLKIT',
+    site_name: 'EditVault',
     site_tagline: 'Every tool, template and asset a video editor needs, sorted by the work you actually do.',
     contact_email: '',
     seeded_at: now
