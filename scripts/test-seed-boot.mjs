@@ -12,9 +12,13 @@ const tmpDb = path.join(os.tmpdir(), `vet-boot-${Date.now()}.db`);
 process.env.DB_PATH = tmpDb;
 delete process.env.DATABASE_URL;
 delete process.env.AUTO_SEED;
+// A serverless host has nowhere to write a generated password, so the deploy guide
+// tells you to set ADMIN_PASSWORD. That is the path tested here.
+process.env.ADMIN_PASSWORD = 'boot-test-password-1';
 
 const { prepare } = require('../src/server.js');
 const db = require('../src/db.js');
+const auth = require('../src/auth.js');
 
 let pass = 0;
 let fail = 0;
@@ -33,6 +37,9 @@ async function main() {
   check('no duplicate titles', new Set(titles).size === titles.length);
   const withPreviews = (await db.get("SELECT COUNT(*) AS c FROM resources WHERE preview_image_url <> ''")).c;
   check('no previews are invented on boot', Number(withPreviews) === 0, `${withPreviews} with a preview`);
+  const stored = await db.setting('admin_password_hash', '');
+  check('the admin password comes from ADMIN_PASSWORD', auth.verifyPassword('boot-test-password-1', stored));
+  check('no password file is written on a read-only filesystem', process.env.VERCEL === '1' ? !fs.existsSync(path.join(process.cwd(), 'data', 'admin-credentials.txt')) : true);
 
   console.log('\nA second boot does not duplicate anything');
   await db.close();

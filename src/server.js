@@ -236,11 +236,12 @@ async function router(req, res) {
 async function prepare() {
   const backend = await db.init();
 
+  const passwordAlreadySet = await auth.adminPasswordSet();
   let generated = null;
-  if (!(await auth.adminPasswordSet()) && process.env.ADMIN_PASSWORD) {
+  if (!passwordAlreadySet && process.env.ADMIN_PASSWORD) {
     await auth.setAdminPassword(process.env.ADMIN_PASSWORD);
-    generated = process.env.ADMIN_PASSWORD;
-  } else {
+    console.log('[admin] admin password taken from ADMIN_PASSWORD');
+  } else if (!passwordAlreadySet) {
     generated = await auth.ensureAdminPassword();
   }
   if (generated && !READ_ONLY_FS) {
