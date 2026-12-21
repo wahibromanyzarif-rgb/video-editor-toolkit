@@ -679,3 +679,8 @@ body.admin .footer { display: none; }
 .buy-form { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
 .buy-form .field { margin: 0; }
 .buy-form .btn { align-self: flex-start; }
+
+/* favorites */
+.fav-btn.is-saved { color: #f5c86b; border-color: rgba(245, 200, 107, .45); background: rgba(245, 200, 107, .10); }
+.fav-btn .fav-label { margin-left: .25rem; }
+#fav-results:empty { display: none; }

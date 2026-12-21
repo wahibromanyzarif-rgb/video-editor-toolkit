@@ -131,6 +131,10 @@ function sidebar({ active = '', stats, sections, siteName = 'VIDEO EDITOR ULTIMA
       </a>
 
       <p class="nav-heading">Site</p>
+      <a class="nav-item ${active === 'favorites' ? 'is-active' : ''}" href="/favorites">
+        <span class="nav-ic">${icon('star')}</span><span class="nav-label">Favorites</span>
+        <span class="nav-count" id="fav-count"></span>
+      </a>
       <a class="nav-item ${active === 'about' ? 'is-active' : ''}" href="/about">
         <span class="nav-ic">${icon('info')}</span><span class="nav-label">About &amp; Contact</span>
       </a>
@@ -233,6 +237,7 @@ function resourceCard(r) {
     <div class="card-foot">
       <a class="btn btn-primary btn-sm" href="${href}">${icon('download')} View &amp; download</a>
       ${r.official_url ? `<a class="btn btn-ghost btn-sm" href="${esc(r.official_url)}" target="_blank" rel="noopener">${icon('external')} Official</a>` : ''}
+      <button class="btn btn-ghost btn-sm fav-btn" type="button" data-fav="${esc(r.slug)}" aria-pressed="false" aria-label="Save ${esc(r.title)} to favorites">${icon('star')} <span class="fav-label">Save</span></button>
     </div>
   </article>`;
 }

@@ -287,6 +287,7 @@ async function router(req, res) {
     }));
   }
   if (pathname === '/search') return send(res, 200, await pages.searchPage(params));
+  if (pathname === '/favorites') return send(res, 200, await pages.favoritesPage());
   if (pathname === '/about') return send(res, 200, await pages.aboutPage(params.notice || ''));
 
   const sectionMatch = /^\/sections\/([^/]+)$/.exec(pathname);

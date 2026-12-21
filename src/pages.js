@@ -1026,6 +1026,43 @@ async function notFound() {
   return await layout({ title: 'Not found', body });
 }
 
+
+async function favoritesPage() {
+  const all = await db.listResources({ perPage: 500, status: 'published' });
+  const data = all.items.map((r) => ({
+    slug: r.slug,
+    title: r.title,
+    summary: r.summary || '',
+    category: r.category_name || r.section_name || 'Resource',
+    price: r.price || 'free',
+    format: r.file_format || '',
+    image: r.preview_image_url || '',
+    official: r.official_url || ''
+  }));
+  const blob = JSON.stringify(data).replace(/</g, '\\u003c');
+  const body = `
+  <main class="content">
+    <section class="page-head">
+      <p class="eyebrow">${icon('star')} Saved by you</p>
+      <h1>Favorites</h1>
+      <p class="page-sub">Everything you saved with the Save button. Favorites live in this browser, so they follow the device you saved them on and need no account.</p>
+    </section>
+    <section class="block">
+      <div id="fav-page">
+        <div id="fav-empty" class="empty" hidden>
+          <div class="empty-art"><span class="empty-ring"></span><span class="empty-ic">${icon('star')}</span></div>
+          <h3>No favorites yet</h3>
+          <p>Press Save on any resource card and it shows up here.</p>
+          <a class="btn btn-primary" href="/resources">Browse the library ${icon('arrow')}</a>
+        </div>
+        <div id="fav-results" class="grid"></div>
+      </div>
+      <script id="fav-data" type="application/json">${blob}</script>
+    </section>
+  </main>`;
+  return await layout({ title: 'Favorites', active: 'favorites', body });
+}
+
 module.exports = {
   home,
   sectionPage,
@@ -1034,6 +1071,7 @@ module.exports = {
   searchPage,
   resourcePage,
   aboutPage,
+  favoritesPage,
   adminLogin,
   adminDashboard,
   accessPage,
