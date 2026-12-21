@@ -728,7 +728,6 @@ async function adminLogin(error = '') {
         <label class="field"><span>Password</span><input type="password" name="password" required autofocus autocomplete="current-password"></label>
         <button class="btn btn-primary" type="submit">${icon('logout')} Sign in</button>
       </form>
-      <p class="muted small">The initial password is printed by the server on first start and saved to <code>data/admin-credentials.txt</code>. Change it in Settings after your first sign-in.</p>
     </div>
   </main>`;
   return await layout({ title: 'Admin', active: 'admin', body, noSearch: true });

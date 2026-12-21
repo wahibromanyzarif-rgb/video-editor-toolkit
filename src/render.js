@@ -184,7 +184,7 @@ async function layout({ title, description = '', active = '', body = '', bodyCla
       </form>`}
       <div class="topbar-actions">
         <a class="btn btn-ghost btn-sm hide-sm" href="/about">About</a>
-        <a class="btn btn-primary btn-sm" href="/admin">${icon('plus')} <span class="btn-label">Add resource</span></a>
+        <a class="btn btn-ghost btn-sm" href="/admin" aria-label="Admin dashboard">${icon('lock')} <span class="btn-label">Admin</span></a>
       </div>
     </header>
     ${body}
