@@ -148,7 +148,9 @@ const SECTIONS = [
       'AI Motion Graphics',
       'AI Script Writing',
       'AI Video Upscaling',
-      'AI Noise Removal'
+      'AI Noise Removal',
+      'AI Character Animation',
+      'AI Video Background Replacement'
     ]
   }
 ];
@@ -203,7 +205,7 @@ function slugify(str) {
 }
 
 // Bump when a category is added to a section, so existing databases get it on boot.
-const TAXONOMY_VERSION = '4';
+const TAXONOMY_VERSION = '5';
 
 async function seedTaxonomy(db, opts = {}) {
   const now = new Date().toISOString();

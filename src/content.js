@@ -23,7 +23,8 @@ const DATASETS = [
   { section: 'social-media', file: 'social-media.js' },
   { section: 'commercial', file: 'commercial.js' },
   { section: 'youtube', file: 'youtube.js' },
-  { section: 'cinematic', file: 'cinematic.js' }
+  { section: 'cinematic', file: 'cinematic.js' },
+  { section: 'ai', file: 'ai.js' }
 ];
 
 function dataset(sectionSlug = 'social-media') {
