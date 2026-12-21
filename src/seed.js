@@ -120,7 +120,9 @@ const SECTIONS = [
       'After Effects Presets',
       'Professional Motion Graphics',
       'VFX Elements',
-      'Fog, Smoke & Fire Effects'
+      'Fog, Smoke & Fire Effects',
+      'Cinematic Music',
+      'Professional Film Templates'
     ]
   },
   {
@@ -201,7 +203,7 @@ function slugify(str) {
 }
 
 // Bump when a category is added to a section, so existing databases get it on boot.
-const TAXONOMY_VERSION = '3';
+const TAXONOMY_VERSION = '4';
 
 async function seedTaxonomy(db, opts = {}) {
   const now = new Date().toISOString();

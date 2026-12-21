@@ -22,7 +22,8 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 const DATASETS = [
   { section: 'social-media', file: 'social-media.js' },
   { section: 'commercial', file: 'commercial.js' },
-  { section: 'youtube', file: 'youtube.js' }
+  { section: 'youtube', file: 'youtube.js' },
+  { section: 'cinematic', file: 'cinematic.js' }
 ];
 
 function dataset(sectionSlug = 'social-media') {
