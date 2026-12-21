@@ -644,8 +644,10 @@ async function accessPage(summary, notice = '', payStatus = payments.status()) {
     <section class="page-hero">
       <div>
         <p class="eyebrow">Access</p>
-        <h1>Your purchases</h1>
-        <p class="page-sub">Buying a premium resource unlocks its download on this browser. If you switch browser or device, restore access with the email you paid with.</p>
+        <h1>${payStatus.configured ? 'Your purchases' : 'Your access'}</h1>
+        <p class="page-sub">${payStatus.configured
+          ? 'Buying a premium resource unlocks its download on this browser. If you switch browser or device, restore access with the email you paid with.'
+          : 'Nothing on this library needs unlocking: every resource is free to browse and download from its own page, and paid packs link straight to the creator.'}</p>
       </div>
     </section>
     ${noticeHtml}
