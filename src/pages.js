@@ -42,6 +42,8 @@ async function home() {
   const library = cats.filter((c) => c.kind === 'library');
   const latest = await db.listResources({ perPage: 8, sort: 'newest' });
   const featured = await db.listResources({ perPage: 4, featured: 1 });
+  const popular = await db.listResources({ perPage: 4, sort: 'downloads' });
+  const freeItems = await db.listResources({ perPage: 4, price: 'free', sort: 'newest' });
 
   const body = `
   <main class="content">
@@ -110,6 +112,22 @@ async function home() {
         'Nothing has been published yet — this is the empty shelf, not a broken page. Every category above is live and will fill as resources are added from the admin dashboard.',
         { ctaLabel: 'Open admin dashboard' }
       )}
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <div><h2>Most popular</h2><p class="muted">The resources editors open most from this library.</p></div>
+        <a class="link-more" href="/resources?sort=downloads">See the ranking ${icon('arrow')}</a>
+      </div>
+      ${resourceGrid(popular.items, 'Nothing opened yet', 'The ranking fills as resources get opened from this library.')}
+    </section>
+
+    <section class="block">
+      <div class="block-head">
+        <div><h2>Free downloads</h2><p class="muted">Free and freemium only — no card, no subscription.</p></div>
+        <a class="link-more" href="/free">All free resources ${icon('arrow')}</a>
+      </div>
+      ${resourceGrid(freeItems.items, 'No free resources yet', 'Everything in the library is paid right now.')}
     </section>
 
     <section class="block">
@@ -430,7 +448,7 @@ async function resourcePage(slug, opts = {}) {
   const notices = {
     locked: 'This is a paid resource. Buy it below to unlock the download.',
     paid: 'Payment received. The download is unlocked on this browser, and you can restore it any time with your email on the Access page.',
-    pending: 'We have not had the confirmation from EasyKash yet. If you have paid, refresh in a minute — the order updates itself.',
+    pending: 'The payment confirmation has not come back yet. If you have paid, refresh in a minute — the order updates itself.',
     failed: 'That payment did not complete. Nothing was charged for an unfinished payment; you can try again below.'
   };
   const notice = opts.notice && notices[opts.notice] ? `<div class="notice ${opts.notice === 'paid' ? 'ok' : 'err'}">${icon(opts.notice === 'paid' ? 'check' : 'info')} ${notices[opts.notice]}</div>` : '';
@@ -449,10 +467,10 @@ async function resourcePage(slug, opts = {}) {
                     <label class="field"><span>Your name</span><input name="name" required maxlength="120"></label>
                     <label class="field"><span>Email</span><input name="email" type="email" required maxlength="160" placeholder="you@example.com"></label>
                     <label class="field"><span>Mobile</span><input name="mobile" required maxlength="20" placeholder="01xxxxxxxxx"></label>
-                    <button class="btn btn-primary" type="submit">${icon('card')} Pay ${priceLabel} with EasyKash</button>
-                    <p class="small muted">You are taken to EasyKash to pay by card, wallet, Fawry or instalments. The download unlocks as soon as the payment is confirmed.</p>
+                    <button class="btn btn-primary" type="submit">${icon('card')} Pay ${priceLabel}</button>
+                    <p class="small muted">You are taken to the payment provider to pay, and the download unlocks as soon as the payment is confirmed.</p>
                   </form>`
-               : `<p class="small muted">Payments are not switched on yet. The EasyKash keys have not been added to this deployment, so this resource cannot be bought here yet.</p>`
+               : `<p class="small muted">This one is sold by its creator. Use the official link above to get it from the source — nothing is re-uploaded here.</p>`
          }
          <p class="small muted">Already bought it? <a href="/access">Restore access with your email</a>.</p>
        </section>`
@@ -668,10 +686,10 @@ async function accessPage(summary, notice = '', payStatus = payments.status()) {
                  <label class="field"><span>Your name</span><input name="name" required maxlength="120"></label>
                  <label class="field"><span>Email</span><input name="email" type="email" required maxlength="160"></label>
                  <label class="field"><span>Mobile</span><input name="mobile" required maxlength="20"></label>
-                 <button class="btn btn-primary" type="submit">${icon('card')} Subscribe with EasyKash</button>
+                 <button class="btn btn-primary" type="submit">${icon('card')} Subscribe</button>
                </form>
                <p class="small muted">One payment covers ${esc(subDays)} days of every premium resource in the library.</p>`
-            : `<p class="small muted">${payStatus.configured ? 'No subscription is on sale right now.' : 'Payments are not switched on yet: the EasyKash keys have not been added to this deployment.'}</p>`
+            : `<p class="small muted">${payStatus.configured ? 'No subscription is on sale right now.' : 'There is no subscription on sale — the library is open to browse and use for free.'}</p>`
         }
       </div>
     </section>
@@ -873,7 +891,7 @@ async function adminDashboard() {
               <label class="field"><span>Price</span><input name="premium_price" inputmode="decimal" placeholder="150.00"></label>
               <label class="field"><span>Currency</span><input name="premium_currency" placeholder="EGP" maxlength="3"></label>
             </div>
-            <p class="muted small">Buyers pay through EasyKash and are let back in automatically. Leave this off for resources that are bought from the creator instead.</p>
+            <p class="muted small">Buyers are let back in automatically after payment. Leave this off for resources that are bought from the creator instead.</p>
           </div>
 
           <div class="form-row full">
@@ -941,7 +959,7 @@ async function adminDashboard() {
         <div class="panel">
           <div class="panel-head">
             <h3>Orders and revenue</h3>
-            <span class="muted small">${payments.isConfigured() ? 'EasyKash is connected' : 'Payments are off: no API key set'}</span>
+            <span class="muted small">${payments.isConfigured() ? 'Checkout is connected' : 'Checkout is off'}</span>
           </div>
           ${ordersHtml}
         </div>
